@@ -53,7 +53,7 @@ export function TransactionFilters({
         <option value="not">Not counted only</option>
       </select>
       {anyFilter && (
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setQ(""); router.push(params.get("tab") === "review" ? "/transactions?tab=review" : "/transactions"); }}>
+        <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setQ(""); router.push(params.get("tab") ? `/transactions?tab=${params.get("tab")}` : "/transactions"); }}>
           Clear filters
         </button>
       )}

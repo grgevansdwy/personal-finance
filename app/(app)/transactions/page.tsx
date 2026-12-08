@@ -27,7 +27,9 @@ function str(v: string | string[] | undefined) {
 export default async function TransactionsPage({ searchParams }: PageProps<"/transactions">) {
   const { supabase } = await requireUser();
   const sp = await searchParams;
-  const tab = str(sp.tab) === "review" ? "review" : "all";
+  const tabParam = str(sp.tab);
+  // Default is the review inbox; finished ones move to Reviewed.
+  const tab: "review" | "reviewed" | "all" = tabParam === "all" || tabParam === "reviewed" ? tabParam : "review";
   const month = str(sp.month);
   const from = str(sp.from);
   const to = str(sp.to);
@@ -39,6 +41,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
 
   let query = supabase.from("v_transactions").select(TXN_COLUMNS);
   if (tab === "review") query = query.is("reviewed_at", null);
+  if (tab === "reviewed") query = query.not("reviewed_at", "is", null);
   if (isMonth(month)) {
     const r = monthRange(month);
     query = query.gte("txn_date", r.from).lte("txn_date", r.to);
@@ -77,7 +80,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
   for (const [k, v] of Object.entries(sp)) if (typeof v === "string" && k !== "cursor") base.set(k, v);
   const tabHref = (t: string) => {
     const p = new URLSearchParams(base);
-    if (t === "review") p.set("tab", "review"); else p.delete("tab");
+    p.set("tab", t);
     return `/transactions${p.size ? `?${p}` : ""}`;
   };
   const nextHref = hasMore ? (() => { const p = new URLSearchParams(base); p.set("cursor", encodeCursor(items[items.length - 1])); return `/transactions?${p}`; })() : null;
@@ -90,7 +93,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
           <p className="text-xs text-muted mt-1">Showing from {settings.start_date}. Change it in Settings.</p>
         </div>
         <div className="flex border-b border-line">
-          {[{ k: "all", label: "All" }, { k: "review", label: `To review (${reviewCount})` }].map((t) => (
+          {[{ k: "review", label: `To review (${reviewCount})` }, { k: "reviewed", label: "Reviewed" }, { k: "all", label: "All" }].map((t) => (
             <Link key={t.k} href={tabHref(t.k)} className={`px-4 h-9 inline-flex items-center text-sm border-b-2 -mb-px ${tab === t.k ? "border-accent text-accent font-semibold" : "border-transparent text-muted hover:text-ink"}`}>
               {t.label}
             </Link>
@@ -110,7 +113,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
         splits={(splitRows ?? []) as Split[]}
         categories={categories}
         people={people}
-        reviewTab={tab === "review"}
+        tab={tab}
       />
 
       <div className="flex justify-between items-center text-sm">

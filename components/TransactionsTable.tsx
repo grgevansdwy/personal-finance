@@ -35,14 +35,15 @@ export function TransactionsTable({
   splits,
   categories,
   people,
-  reviewTab,
+  tab,
 }: {
   rows: Txn[];
   splits: Split[];
   categories: Category[];
   people: Person[];
-  reviewTab: boolean;
+  tab: "review" | "reviewed" | "all";
 }) {
+  const reviewTab = tab === "review";
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -95,7 +96,9 @@ export function TransactionsTable({
           </select>
           <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: true }))}>Counted</button>
           <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: false }))}>Not counted</button>
-          <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: true }), () => setSelected(new Set()))}>Mark done</button>
+          {tab !== "reviewed" && (
+            <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: true }), () => setSelected(new Set()))}>Mark done</button>
+          )}
           {!reviewTab && (
             <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: false }), () => setSelected(new Set()))}>Back to review</button>
           )}
@@ -140,7 +143,7 @@ export function TransactionsTable({
             {rows.length === 0 && (
               <tr>
                 <td colSpan={8} className="px-3 py-10 text-center text-muted">
-                  {reviewTab ? "Nothing to review. You're all caught up." : "No transactions match."}
+                  {reviewTab ? "Nothing to review. You're all caught up." : tab === "reviewed" ? "Nothing reviewed yet. Transactions move here when you mark them Done." : "No transactions match."}
                 </td>
               </tr>
             )}
@@ -212,7 +215,9 @@ export function TransactionsTable({
                           Done
                         </button>
                       ) : (
-                        <span className="text-xs text-muted px-2" title="Reviewed">✓</span>
+                        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], reviewed: false }))} title="Send back to To review">
+                          ✓ Undo
+                        </button>
                       )}
                     </div>
                   </td>

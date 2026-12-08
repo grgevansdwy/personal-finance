@@ -132,7 +132,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             <ul className="space-y-1">
               {byCat.map((c) => {
                 const cat = c.categoryId ? catById.get(c.categoryId) : undefined;
-                const href = `/transactions?month=${month}&category=${c.categoryId ?? "none"}&counted=counted`;
+                const href = `/transactions?tab=all&month=${month}&category=${c.categoryId ?? "none"}&counted=counted`;
                 return (
                   <li key={c.categoryId ?? "none"}>
                     <Link href={href} className="group grid grid-cols-[9rem_1fr_6.5rem] items-center gap-3 rounded-sm px-2 py-1.5 hover:bg-surface-2" title={`${cat?.name ?? "Uncategorized"}: ${formatCents(c.totalCents)} (${c.count} transactions) · last month ${formatCents(c.prevCents)}`}>
@@ -160,7 +160,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             <ul className="divide-y divide-line">
               {merchants.map((m) => (
                 <li key={m.name}>
-                  <Link href={`/transactions?month=${month}&q=${encodeURIComponent(m.name)}`} className="flex items-center gap-3 py-2 px-1 rounded-sm hover:bg-surface-2">
+                  <Link href={`/transactions?tab=all&month=${month}&q=${encodeURIComponent(m.name)}`} className="flex items-center gap-3 py-2 px-1 rounded-sm hover:bg-surface-2">
                     <MerchantIcon name={m.name} logoUrl={m.logoUrl} />
                     <span className="flex-1 min-w-0">
                       <span className="block text-sm truncate">{m.name}</span>
