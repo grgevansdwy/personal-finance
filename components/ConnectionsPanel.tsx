@@ -1,0 +1,143 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import type { AccountRow, ItemRow } from "@/lib/queries";
+import { formatCents } from "@/lib/money";
+import { PlaidLinkButton } from "@/components/PlaidLink";
+import { disconnectItem, setAccountHidden } from "@/app/actions";
+import { useToast } from "@/components/useToast";
+
+const STATUS: Record<string, { label: string; cls: string }> = {
+  active: { label: "Connected", cls: "badge-accent" },
+  login_required: { label: "Sign in again", cls: "badge-warn" },
+  expiring: { label: "Expiring soon", cls: "badge-warn" },
+  revoked: { label: "Access revoked", cls: "badge-warn" },
+  error: { label: "Error", cls: "badge-warn" },
+  disconnected: { label: "Disconnected", cls: "" },
+};
+
+const LIMIT = 10;
+
+export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production" }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const { toast, Toast } = useToast();
+  const used = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
+
+  async function post(url: string, body?: unknown) {
+    const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error?.message ?? `Failed (${res.status})`);
+    return data;
+  }
+
+  async function refresh(id: string) {
+    setSyncing(id);
+    try {
+      const r = await post(`/api/plaid/items/${id}/sync?refresh=1`);
+      toast(r.skipped ? "A sync is already running" : `Synced: ${r.added ?? 0} new, ${r.modified ?? 0} changed, ${r.removed ?? 0} removed`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Sync failed", "error");
+    } finally {
+      setSyncing(null);
+      router.refresh();
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-base">Banks</h2>
+          <p className="text-xs text-muted mt-1">
+            {plaidEnv === "production"
+              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
+          </p>
+        </div>
+        <div className="flex items-start gap-2">
+          {plaidEnv === "sandbox" && (
+            <button
+              className="btn"
+              disabled={pending}
+              onClick={() => start(async () => {
+                try { await post("/api/plaid/sandbox", { action: "create" }); toast("Sandbox test bank added"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); }
+                router.refresh();
+              })}
+            >
+              Add Sandbox test bank
+            </button>
+          )}
+          <PlaidLinkButton mode="create" label="Link a bank" disabled={plaidEnv === "production" && used >= LIMIT} />
+        </div>
+      </div>
+
+      {items.length === 0 && <p className="card p-6 text-sm text-muted text-center">No banks linked yet.</p>}
+
+      {items.map((item) => {
+        const st = STATUS[item.status] ?? STATUS.error;
+        const accts = accounts.filter((a) => a.item_id === item.id);
+        const needsLogin = item.status === "login_required" || item.status === "expiring" || item.status === "error";
+        return (
+          <div key={item.id} className="card">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-line">
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold flex items-center gap-2">{item.institution_name} <span className={`badge ${st.cls}`}>{st.label}</span></p>
+                <p className="text-xs text-muted">
+                  {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at).toLocaleString()}` : "Not synced yet"}
+                  {item.last_error && item.status !== "active" ? ` · ${item.last_error}` : ""}
+                </p>
+              </div>
+              {item.status !== "disconnected" && item.status !== "revoked" && (
+                <div className="flex flex-wrap gap-2">
+                  {needsLogin && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
+                  <button className="btn btn-sm" disabled={syncing === item.id} onClick={() => refresh(item.id)}>{syncing === item.id ? "Syncing…" : "Refresh now"}</button>
+                  {plaidEnv === "sandbox" && (
+                    <>
+                      <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => start(async () => { try { await post("/api/plaid/sandbox", { action: "fire_webhook", itemId: item.id }); toast("Webhook fired"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } })}>Test webhook</button>
+                      <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => start(async () => { try { await post("/api/plaid/sandbox", { action: "reset_login", itemId: item.id }); toast("Simulated: bank needs sign-in"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } router.refresh(); })}>Simulate sign-in needed</button>
+                    </>
+                  )}
+                  <button
+                    className="btn btn-sm btn-ghost text-neg"
+                    disabled={pending}
+                    onClick={() => {
+                      if (confirm(`Disconnect ${item.institution_name}? History is kept, but new transactions stop. This does NOT give back a bank login slot.`)) {
+                        start(async () => { const r = await disconnectItem(item.id); toast(r.ok ? r.message ?? "Disconnected" : r.error, r.ok ? "info" : "error"); });
+                      }
+                    }}
+                  >
+                    Disconnect
+                  </button>
+                </div>
+              )}
+            </div>
+            <ul className="divide-y divide-line">
+              {accts.map((a) => (
+                <li key={a.id} className={`flex items-center gap-3 px-4 py-2 text-sm ${a.is_hidden ? "text-muted" : ""}`}>
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate">{a.name}{a.mask ? ` ••${a.mask}` : ""}</span>
+                    <span className="block text-xs text-muted">{a.subtype ?? a.type}</span>
+                  </span>
+                  <span className="num text-right">
+                    {a.current_balance_cents === null ? "—" : formatCents(a.type === "credit" || a.type === "loan" ? -a.current_balance_cents : a.current_balance_cents)}
+                    {a.available_balance_cents !== null && a.type === "depository" && (
+                      <span className="block text-xs text-muted">{formatCents(a.available_balance_cents)} available</span>
+                    )}
+                  </span>
+                  <label className="flex items-center gap-1.5 text-xs text-muted w-20 justify-end">
+                    <input type="checkbox" checked={!a.is_hidden} disabled={pending} onChange={(e) => start(async () => { await setAccountHidden(a.id, !e.target.checked); })} />
+                    Include
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
+      <Toast />
+    </section>
+  );
+}

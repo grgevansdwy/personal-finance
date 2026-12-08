@@ -1,0 +1,240 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import type { Category, Person, Split, Txn } from "@/lib/types";
+import { isCounted } from "@/lib/types";
+import { formatCents, parseDollarsToCents, splitEvenly } from "@/lib/money";
+import { shortDate } from "@/lib/dates";
+import {
+  updateTransactions,
+  createRuleFromTransaction,
+  createPerson,
+  saveSplits,
+  deleteSplit,
+} from "@/app/actions";
+import { MerchantIcon } from "@/components/MerchantIcon";
+import { CountedPill } from "@/components/TransactionsTable";
+import { useToast } from "@/components/useToast";
+
+type Entry = { personId: string; newName: string; amount: string };
+const NEW = "__new";
+
+export function TransactionPanel({
+  txn,
+  splits,
+  categories,
+  people,
+  onClose,
+}: {
+  txn: Txn;
+  splits: Split[];
+  categories: Category[];
+  people: Person[];
+  onClose: () => void;
+}) {
+  const [pending, start] = useTransition();
+  const { toast, Toast } = useToast();
+  const [notes, setNotes] = useState(txn.notes ?? "");
+  const requested = splits.filter((s) => s.status === "requested");
+  const open = splits.filter((s) => s.status === "open");
+  const [entries, setEntries] = useState<Entry[]>(
+    open.length
+      ? open.map((s) => ({ personId: s.person_id, newName: "", amount: (s.amount_cents / 100).toFixed(2) }))
+      : [],
+  );
+  const personName = (id: string) => people.find((p) => p.id === id)?.name ?? "?";
+  const total = Math.abs(txn.amount_cents);
+  const requestedTotal = requested.reduce((a, s) => a + s.amount_cents, 0);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function run(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
+    start(async () => {
+      const r = await fn();
+      if (!r.ok) toast(r.error ?? "Something went wrong", "error");
+      else {
+        toast(r.message ?? "Saved");
+        after?.();
+      }
+    });
+  }
+
+  function evenSplit() {
+    const n = entries.length + 1; // + me
+    const parts = splitEvenly(total - requestedTotal, n);
+    setEntries((es) => es.map((e, i) => ({ ...e, amount: (parts[i] / 100).toFixed(2) })));
+  }
+
+  function saveSplitEntries() {
+    start(async () => {
+      const resolved: { personId: string; amountCents: number }[] = [];
+      for (const e of entries) {
+        const cents = parseDollarsToCents(e.amount);
+        if (!cents) return toast("Every row needs an amount", "error");
+        let personId = e.personId;
+        if (!personId) return toast("Pick who owes you for every row", "error");
+        if (personId === NEW) {
+          if (!e.newName.trim()) return toast("Pick or type a name for every row", "error");
+          const r = await createPerson(e.newName);
+          if (!r.ok || !r.id) return toast(r.ok ? "Couldn't add person" : r.error, "error");
+          personId = r.id;
+        }
+        resolved.push({ personId, amountCents: cents });
+      }
+      if (resolved.length === 0) {
+        // Remove all open splits
+        for (const s of open) await deleteSplit(s.id);
+        return toast("Split removed");
+      }
+      const r = await saveSplits({ transactionId: txn.id, splits: resolved });
+      if (!r.ok) return toast(r.error, "error");
+      setEntries(resolved.map((x) => ({ personId: x.personId, newName: "", amount: (x.amountCents / 100).toFixed(2) })));
+      toast("Split saved. It's on your Owed to me list.");
+    });
+  }
+
+  const myShare = total - requestedTotal - entries.reduce((a, e) => a + (parseDollarsToCents(e.amount) ?? 0), 0);
+
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Transaction details">
+      <button className="absolute inset-0 bg-black/25" aria-label="Close" onClick={onClose} />
+      <aside className="relative w-full max-w-md h-full overflow-y-auto bg-surface border-l border-line shadow-xl p-5 space-y-5">
+        <div className="flex items-start gap-3">
+          <MerchantIcon name={txn.display_name} logoUrl={txn.logo_url} size={40} />
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg leading-tight">{txn.display_name}</h2>
+            <p className="text-xs text-muted">
+              {shortDate(txn.txn_date)} · {txn.account_name}{txn.account_mask ? ` ••${txn.account_mask}` : ""} · {txn.institution_name}
+            </p>
+          </div>
+          <button className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+
+        <div className="flex items-end justify-between">
+          <div>
+            <p className="num text-2xl">{formatCents(txn.amount_cents, { sign: true })}</p>
+            {txn.split_cents > 0 && <p className="text-xs text-muted">Your share {formatCents(Math.abs(txn.my_amount_cents))}</p>}
+          </div>
+          <div className="flex items-center gap-2">
+            {txn.pending && <span className="badge badge-warn">Pending</span>}
+            <CountedPill kind={txn.kind} disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], counted: !isCounted(txn.kind) }))} />
+          </div>
+        </div>
+
+        <dl className="text-xs grid grid-cols-[7.5rem_1fr] gap-y-1.5">
+          <dt className="text-muted">Bank description</dt>
+          <dd className="num break-all">{txn.original_description ?? txn.name}</dd>
+          {txn.pfc_detailed && (<><dt className="text-muted">Plaid category</dt><dd>{txn.pfc_detailed.replaceAll("_", " ").toLowerCase()}</dd></>)}
+          <dt className="text-muted">Reviewed</dt>
+          <dd>{txn.reviewed_at ? "Yes" : "Not yet"}</dd>
+        </dl>
+
+        <section className="space-y-2">
+          <label className="block">
+            <span className="label">Category</span>
+            <select
+              className="input w-full mt-1"
+              value={txn.category_id ?? ""}
+              disabled={pending}
+              onChange={(e) => run(() => updateTransactions({ ids: [txn.id], categoryId: e.target.value || null }))}
+            >
+              <option value="">—</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <button
+            className="btn btn-sm w-full"
+            disabled={pending}
+            onClick={() => run(() => createRuleFromTransaction(txn.id))}
+            title="Future transactions from this merchant get this category (and 'not counted' if it's not counted)."
+          >
+            Apply to future from “{txn.merchant_name ?? txn.name}”
+          </button>
+        </section>
+
+        <section>
+          <label className="block">
+            <span className="label">Notes</span>
+            <textarea
+              className="input w-full mt-1 h-20 py-2"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              onBlur={() => notes !== (txn.notes ?? "") && run(() => updateTransactions({ ids: [txn.id], notes }))}
+            />
+          </label>
+        </section>
+
+        {txn.amount_cents < 0 && (
+          <section className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="label">Split · who owes me</span>
+              {entries.length > 0 && <button className="text-xs link-underline text-accent" onClick={evenSplit}>Split evenly incl. me</button>}
+            </div>
+            {requested.map((s) => (
+              <div key={s.id} className="flex items-center justify-between text-sm px-2 py-1.5 bg-surface-2 rounded-sm">
+                <span>{personName(s.person_id)}</span>
+                <span className="flex items-center gap-2"><span className="badge">Requested</span><span className="num">{formatCents(s.amount_cents)}</span></span>
+              </div>
+            ))}
+            {entries.map((e, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <select
+                  className="input flex-1 min-w-0"
+                  aria-label="Person"
+                  value={e.personId}
+                  onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, personId: ev.target.value } : x)))}
+                >
+                  <option value="" disabled>Who?</option>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  <option value={NEW}>+ New person…</option>
+                </select>
+                {e.personId === NEW && (
+                  <input
+                    className="input flex-1 min-w-0"
+                    placeholder="Name"
+                    autoFocus
+                    value={e.newName}
+                    onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, newName: ev.target.value } : x)))}
+                  />
+                )}
+                <input
+                  className="input w-24 num text-right"
+                  inputMode="decimal"
+                  aria-label="Amount they owe"
+                  placeholder="0.00"
+                  value={e.amount}
+                  onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, amount: ev.target.value } : x)))}
+                />
+                <button className="btn btn-sm btn-ghost" aria-label="Remove" onClick={() => setEntries((es) => es.filter((_, j) => j !== i))}>✕</button>
+              </div>
+            ))}
+            <div className="flex items-center justify-between">
+              <button className="btn btn-sm" onClick={() => setEntries((es) => [...es, { personId: people.length ? "" : NEW, newName: "", amount: "" }])}>+ Add person</button>
+              {(entries.length > 0 || open.length > 0) && (
+                <button className="btn btn-sm btn-primary" disabled={pending || myShare < 0} onClick={saveSplitEntries}>Save split</button>
+              )}
+            </div>
+            {(entries.length > 0 || requested.length > 0) && (
+              <p className={`text-xs ${myShare < 0 ? "text-neg" : "text-muted"}`}>
+                {myShare < 0 ? "Friends' shares are more than the total." : <>Your share: <span className="num">{formatCents(myShare)}</span> of {formatCents(total)}</>}
+              </p>
+            )}
+          </section>
+        )}
+
+        <div className="pt-2 border-t border-line flex justify-end">
+          {txn.reviewed_at === null ? (
+            <button className="btn btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: true }), onClose)}>Done reviewing</button>
+          ) : (
+            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: false }))}>Send back to review</button>
+          )}
+        </div>
+        <Toast />
+      </aside>
+    </div>
+  );
+}

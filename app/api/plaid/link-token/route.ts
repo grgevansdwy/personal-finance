@@ -1,0 +1,54 @@
+import { z } from "zod";
+import { CountryCode, Products, type LinkTokenCreateRequest } from "plaid/legacy";
+import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
+import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
+import { serviceClient } from "@/lib/supabase/service";
+import { decryptToken } from "@/lib/plaid/tokens";
+import { env } from "@/lib/env";
+
+const Body = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("create") }),
+  z.object({ mode: z.literal("update"), itemId: z.uuid() }),
+]);
+
+export async function POST(req: Request) {
+  try {
+    const { user, supabase } = await requireApiUser();
+    const parsed = Body.safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) throw new HttpError(400, "bad_request", "Invalid body");
+    const body = parsed.data;
+
+    const base: LinkTokenCreateRequest = {
+      user: { client_user_id: user.id },
+      client_name: "Finance Dashboard",
+      language: "en",
+      country_codes: [CountryCode.Us],
+      webhook: env.plaidWebhookUrl(),
+      redirect_uri: env.plaidRedirectUri(),
+    };
+
+    let request: LinkTokenCreateRequest;
+    if (body.mode === "create") {
+      request = {
+        ...base,
+        products: [Products.Transactions],
+        transactions: { days_requested: env.plaidDaysRequested() },
+      };
+    } else {
+      // Ownership check through RLS, then read the token with the service client.
+      const { data: owned } = await supabase.from("plaid_items").select("id").eq("id", body.itemId).maybeSingle();
+      if (!owned) throw new HttpError(404, "not_found", "Connection not found");
+      const { data: item } = await serviceClient().from("plaid_items").select("access_token_enc").eq("id", body.itemId).single();
+      request = { ...base, access_token: decryptToken(item!.access_token_enc) };
+    }
+
+    try {
+      const res = await plaid().linkTokenCreate(request);
+      return Response.json({ linkToken: res.data.link_token, expiration: res.data.expiration });
+    } catch (e) {
+      throw new HttpError(502, "plaid_error", plaidErrorMessage(e));
+    }
+  } catch (e) {
+    return errorResponse(e);
+  }
+}

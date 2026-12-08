@@ -1,0 +1,239 @@
+"use client";
+
+import { useMemo, useState, useTransition } from "react";
+import clsx from "clsx";
+import type { Category, Person, Split, Txn } from "@/lib/types";
+import { isCounted } from "@/lib/types";
+import { formatCents } from "@/lib/money";
+import { shortDate } from "@/lib/dates";
+import { updateTransactions, markAllReviewed } from "@/app/actions";
+import { MerchantIcon } from "@/components/MerchantIcon";
+import { TransactionPanel } from "@/components/TransactionPanel";
+import { useToast } from "@/components/useToast";
+
+export function CountedPill({ kind, onClick, disabled }: { kind: Txn["kind"]; onClick?: () => void; disabled?: boolean }) {
+  const counted = isCounted(kind);
+  const label = counted ? "Counted" : kind === "transfer" ? "Transfer" : "Not counted";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      title={counted ? "Counts toward income/spending. Click to stop counting it." : "Not in income/spending. Click to count it."}
+      className={clsx(
+        "badge cursor-pointer transition-colors hover:ring-1 hover:ring-accent",
+        counted ? "badge-accent" : "",
+      )}
+    >
+      {counted ? "✓ " : ""}{label}
+    </button>
+  );
+}
+
+export function TransactionsTable({
+  rows,
+  splits,
+  categories,
+  people,
+  reviewTab,
+}: {
+  rows: Txn[];
+  splits: Split[];
+  categories: Category[];
+  people: Person[];
+  reviewTab: boolean;
+}) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const { toast, Toast } = useToast();
+  const splitsByTxn = useMemo(() => {
+    const m = new Map<string, Split[]>();
+    for (const s of splits) if (s.transaction_id) m.set(s.transaction_id, [...(m.get(s.transaction_id) ?? []), s]);
+    return m;
+  }, [splits]);
+
+  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.id));
+  const toggle = (id: string) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+
+  function run(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
+    start(async () => {
+      const r = await fn();
+      if (!r.ok) toast(r.error ?? "Something went wrong", "error");
+      else {
+        if (r.message) toast(r.message);
+        after?.();
+      }
+    });
+  }
+
+  const ids = [...selected];
+  const openTxn = rows.find((r) => r.id === openId) ?? null;
+
+  return (
+    <div className="space-y-2">
+      {selected.size > 0 ? (
+        <div className="card px-3 py-2 flex flex-wrap items-center gap-2 sticky top-2 z-10 shadow-sm">
+          <span className="text-sm font-semibold mr-1">{selected.size} selected</span>
+          <select
+            className="input h-8 text-sm"
+            defaultValue=""
+            disabled={pending}
+            onChange={(e) => {
+              const v = e.target.value;
+              e.target.value = "";
+              if (v) run(() => updateTransactions({ ids, categoryId: v }));
+            }}
+          >
+            <option value="" disabled>Set category…</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: true }))}>Counted</button>
+          <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: false }))}>Not counted</button>
+          <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: true }), () => setSelected(new Set()))}>Mark done</button>
+          {!reviewTab && (
+            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: false }), () => setSelected(new Set()))}>Back to review</button>
+          )}
+          <button className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelected(new Set())}>Clear</button>
+        </div>
+      ) : reviewTab && rows.length > 0 ? (
+        <div className="flex justify-end">
+          <button
+            className="btn btn-sm"
+            disabled={pending}
+            onClick={() => {
+              if (confirm("Mark every transaction in To review as done?")) run(() => markAllReviewed());
+            }}
+          >
+            Mark all done
+          </button>
+        </div>
+      ) : null}
+
+      <div className="card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="label text-left border-b border-line">
+              <th className="w-10 px-3 py-2">
+                <input
+                  type="checkbox"
+                  aria-label="Select all"
+                  checked={allSelected}
+                  onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
+                />
+              </th>
+              <th className="py-2 pr-3 font-semibold w-20">Date</th>
+              <th className="py-2 pr-3 font-semibold">Merchant</th>
+              <th className="py-2 pr-3 font-semibold">Account</th>
+              <th className="py-2 pr-3 font-semibold">Category</th>
+              <th className="py-2 pr-3 font-semibold text-right">Amount</th>
+              <th className="py-2 pr-3 font-semibold">Counted</th>
+              <th className="py-2 pr-3 font-semibold w-32"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-3 py-10 text-center text-muted">
+                  {reviewTab ? "Nothing to review. You're all caught up." : "No transactions match."}
+                </td>
+              </tr>
+            )}
+            {rows.map((t) => {
+              const tSplits = splitsByTxn.get(t.id) ?? [];
+              const counted = isCounted(t.kind);
+              return (
+                <tr
+                  key={t.id}
+                  className={clsx(
+                    "border-b border-line last:border-0 transition-colors",
+                    selected.has(t.id) ? "bg-accent-soft/60" : "hover:bg-surface-2/60",
+                    !counted && "text-muted",
+                  )}
+                >
+                  <td className="px-3 py-2 align-middle">
+                    <input type="checkbox" aria-label={`Select ${t.display_name}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap num text-xs">{shortDate(t.txn_date)}</td>
+                  <td className="py-2 pr-3 max-w-[22rem]">
+                    <button type="button" onClick={() => setOpenId(t.id)} className="flex items-center gap-2.5 text-left w-full group">
+                      <MerchantIcon name={t.display_name} logoUrl={t.logo_url} />
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-medium text-ink group-hover:underline">{t.display_name}</span>
+                          {t.pending && <span className="badge badge-warn">Pending</span>}
+                          {t.notes && <span title={t.notes} aria-label="Has notes">✎</span>}
+                        </span>
+                        {(t.original_description ?? t.name) !== t.display_name && (
+                          <span className="block text-xs text-muted truncate">{t.original_description ?? t.name}</span>
+                        )}
+                      </span>
+                    </button>
+                  </td>
+                  <td className="py-2 pr-3 whitespace-nowrap text-xs">
+                    <span className="block">{t.account_name}{t.account_mask ? ` ••${t.account_mask}` : ""}</span>
+                    <span className="block text-muted">{t.institution_name}</span>
+                  </td>
+                  <td className="py-2 pr-3">
+                    <select
+                      className="input h-8 text-sm max-w-44"
+                      aria-label="Category"
+                      value={t.category_id ?? ""}
+                      disabled={pending}
+                      onChange={(e) => run(() => updateTransactions({ ids: [t.id], categoryId: e.target.value || null }))}
+                    >
+                      <option value="">—</option>
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </td>
+                  <td className="py-2 pr-3 text-right whitespace-nowrap">
+                    <span className={clsx("num", t.amount_cents > 0 && counted && "text-pos")}>{formatCents(t.amount_cents, { sign: true })}</span>
+                    {t.split_cents > 0 && (
+                      <span className="block text-xs text-muted">your share {formatCents(Math.abs(t.my_amount_cents))}</span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-3">
+                    <CountedPill kind={t.kind} disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], counted: !counted }))} />
+                  </td>
+                  <td className="py-2 pr-3">
+                    <div className="flex items-center gap-1 justify-end">
+                      {t.amount_cents < 0 && (
+                        <button className="btn btn-sm" onClick={() => setOpenId(t.id)}>
+                          {tSplits.length ? `Split · ${tSplits.length}` : "Split"}
+                        </button>
+                      )}
+                      {t.reviewed_at === null ? (
+                        <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], reviewed: true }))} title="Mark reviewed">
+                          Done
+                        </button>
+                      ) : (
+                        <span className="text-xs text-muted px-2" title="Reviewed">✓</span>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {openTxn && (
+        <TransactionPanel
+          key={openTxn.id}
+          txn={openTxn}
+          splits={splitsByTxn.get(openTxn.id) ?? []}
+          categories={categories}
+          people={people}
+          onClose={() => setOpenId(null)}
+        />
+      )}
+      <Toast />
+    </div>
+  );
+}

@@ -1,0 +1,103 @@
+-- Integration test for apply_plaid_sync + RLS. Run: npm run test:db  (needs `supabase start`)
+-- Everything runs in a transaction that is rolled back.
+begin;
+set local client_min_messages = warning;
+
+-- two users
+insert into auth.users (id, email, aud, role) values
+  ('00000000-0000-0000-0000-0000000000a1', 'me@test.dev', 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-0000000000b2', 'other@test.dev', 'authenticated', 'authenticated');
+
+do $$ begin
+  assert (select count(*) from categories where user_id = '00000000-0000-0000-0000-0000000000a1') = 18, 'categories seeded';
+  assert (select count(*) from category_rules where user_id = '00000000-0000-0000-0000-0000000000a1') = 7, 'investment rules seeded';
+  assert (select start_date from user_settings where user_id = '00000000-0000-0000-0000-0000000000a1') = '2026-11-01', 'start date';
+end $$;
+
+insert into plaid_items (id, user_id, plaid_item_id, institution_id, institution_name, access_token_enc)
+values ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'item-1', 'ins_1', 'Test Bank', 'enc');
+insert into accounts (id, user_id, item_id, plaid_account_id, name, type) values
+  ('20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', 'acc-chk', 'Checking', 'depository'),
+  ('20000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-0000000000a1', '10000000-0000-0000-0000-000000000001', 'acc-sav', 'Savings', 'depository');
+
+-- lock works once
+do $$ declare r record; begin
+  select * into r from claim_sync('10000000-0000-0000-0000-000000000001', 120);
+  assert r.claimed, 'first claim';
+  select * into r from claim_sync('10000000-0000-0000-0000-000000000001', 120);
+  assert not r.claimed, 'second claim blocked';
+end $$;
+
+-- sync 1: a pending dinner + a savings transfer pair + old txn before start date
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
+  {"plaid_transaction_id":"p-dinner","plaid_account_id":"acc-chk","pending":true,"amount_cents":-12000,"iso_currency_code":"USD","txn_date":"2026-11-10","posted_date":"2026-11-10","name":"DINNER PLACE","auto_kind":"expense"},
+  {"plaid_transaction_id":"t-out","plaid_account_id":"acc-chk","pending":false,"amount_cents":-50000,"txn_date":"2026-11-11","posted_date":"2026-11-11","name":"TRANSFER TO SAV","auto_kind":"expense"},
+  {"plaid_transaction_id":"t-in","plaid_account_id":"acc-sav","pending":false,"amount_cents":50000,"txn_date":"2026-11-12","posted_date":"2026-11-12","name":"TRANSFER FROM CHK","auto_kind":"income"},
+  {"plaid_transaction_id":"old","plaid_account_id":"acc-chk","pending":false,"amount_cents":-100,"txn_date":"2026-06-01","posted_date":"2026-06-01","name":"OLD","auto_kind":"expense"}
+]$j$::jsonb, '[]'::jsonb, 'cursor-1');
+
+do $$ begin
+  assert (select cursor from plaid_items where id = '10000000-0000-0000-0000-000000000001') = 'cursor-1', 'cursor advanced';
+  assert (select sync_locked_until from plaid_items where id = '10000000-0000-0000-0000-000000000001') is null, 'lock released';
+  assert (select auto_kind from transactions where plaid_transaction_id = 't-out') = 'transfer', 'transfer pair detected (out)';
+  assert (select auto_kind from transactions where plaid_transaction_id = 't-in') = 'transfer', 'transfer pair detected (in)';
+end $$;
+
+-- user edits the pending dinner and splits it
+insert into people (id, user_id, name) values ('30000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'Alex');
+update transactions set notes = 'bday', reviewed_at = now(), user_kind = 'expense' where plaid_transaction_id = 'p-dinner';
+insert into splits (user_id, transaction_id, person_id, amount_cents)
+select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'p-dinner';
+
+-- sync 2: Plaid removes the pending row (posted version not here yet)
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', '[]'::jsonb, '["p-dinner"]'::jsonb, 'cursor-2');
+do $$ begin
+  assert (select removed_at from transactions where plaid_transaction_id = 'p-dinner') is not null, 'pending soft-deleted';
+end $$;
+
+-- sync 3: posted version arrives later with a tip; idempotent re-run of same payload
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
+  {"plaid_transaction_id":"x-dinner","plaid_account_id":"acc-chk","pending_transaction_id":"p-dinner","pending":false,"amount_cents":-14000,"txn_date":"2026-11-10","posted_date":"2026-11-12","name":"DINNER PLACE","auto_kind":"expense"}
+]$j$::jsonb, '[]'::jsonb, 'cursor-3');
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
+  {"plaid_transaction_id":"x-dinner","plaid_account_id":"acc-chk","pending_transaction_id":"p-dinner","pending":false,"amount_cents":-14000,"txn_date":"2026-11-10","posted_date":"2026-11-12","name":"DINNER PLACE","auto_kind":"expense"}
+]$j$::jsonb, '[]'::jsonb, 'cursor-3');
+
+do $$ begin
+  assert (select count(*) from transactions where plaid_transaction_id = 'x-dinner') = 1, 'no duplicates';
+  assert (select notes from transactions where plaid_transaction_id = 'x-dinner') = 'bday', 'notes carried over';
+  assert (select reviewed_at from transactions where plaid_transaction_id = 'x-dinner') is not null, 'reviewed carried over';
+  assert (select user_kind from transactions where plaid_transaction_id = 'x-dinner') = 'expense', 'kind carried over';
+  assert (select t.plaid_transaction_id from splits s join transactions t on t.id = s.transaction_id) = 'x-dinner', 'split re-pointed';
+end $$;
+
+-- RLS + view as "me"
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$ begin
+  assert (select count(*) from v_transactions) = 3, 'view hides removed + pre-start rows';
+  assert (select my_amount_cents from v_transactions where plaid_transaction_id = 'x-dinner') = -6000, 'my share after split';
+  begin
+    perform access_token_enc from plaid_items;
+    assert false, 'token column must not be readable';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform apply_plaid_sync('10000000-0000-0000-0000-000000000001', '[]', '[]', 'x');
+    assert false, 'user must not call apply_plaid_sync';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- RLS as "other": sees nothing
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000b2","role":"authenticated"}', true);
+do $$ begin
+  assert (select count(*) from transactions) = 0, 'other user sees no transactions';
+  assert (select count(*) from v_transactions) = 0, 'other user sees no view rows';
+  assert (select count(*) from splits) = 0, 'other user sees no splits';
+  assert (select count(*) from plaid_items) = 0, 'other user sees no items';
+end $$;
+
+reset role;
+select 'ALL DB TESTS PASSED' as result;
+rollback;
