@@ -195,9 +195,13 @@ export function TransactionsTable({
                     </select>
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap">
-                    <span className={clsx("num", t.amount_cents > 0 && counted && "text-pos")}>{formatCents(t.amount_cents, { sign: true })}</span>
-                    {t.split_cents > 0 && (
-                      <span className="block text-xs text-muted">your share {formatCents(Math.abs(t.my_amount_cents))}</span>
+                    {t.split_cents > 0 ? (
+                      <>
+                        <span className="num" title="Your share after the split">{formatCents(t.my_amount_cents, { sign: true })}</span>
+                        <span className="block text-xs text-muted">of {formatCents(Math.abs(t.amount_cents))} total</span>
+                      </>
+                    ) : (
+                      <span className={clsx("num", t.amount_cents > 0 && counted && "text-pos")}>{formatCents(t.amount_cents, { sign: true })}</span>
                     )}
                   </td>
                   <td className="py-2 pr-3">
@@ -205,12 +209,14 @@ export function TransactionsTable({
                   </td>
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-1 justify-end">
-                      {t.amount_cents < 0 && (
+                      {t.amount_cents < 0 && !t.pending && (
                         <button className="btn btn-sm" onClick={() => setOpenId(t.id)}>
                           {tSplits.length ? `Split · ${tSplits.length}` : "Split"}
                         </button>
                       )}
-                      {t.reviewed_at === null ? (
+                      {t.pending ? (
+                        <span className="text-xs text-muted px-2" title="The amount can still change. You can review it once it posts.">Waiting to post</span>
+                      ) : t.reviewed_at === null ? (
                         <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], reviewed: true }))} title="Mark reviewed">
                           Done
                         </button>

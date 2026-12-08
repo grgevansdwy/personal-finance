@@ -43,11 +43,22 @@ do $$ begin
   assert (select auto_kind from transactions where plaid_transaction_id = 't-in') = 'transfer', 'transfer pair detected (in)';
 end $$;
 
--- user edits the pending dinner and splits it
+-- user edits the pending dinner (notes/kind are fine; done + split are not)
 insert into people (id, user_id, name) values ('30000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'Alex');
-update transactions set notes = 'bday', reviewed_at = now(), user_kind = 'expense' where plaid_transaction_id = 'p-dinner';
-insert into splits (user_id, transaction_id, person_id, amount_cents)
-select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'p-dinner';
+update transactions set notes = 'bday', user_kind = 'expense' where plaid_transaction_id = 'p-dinner';
+do $$ begin
+  begin
+    update transactions set reviewed_at = now() where plaid_transaction_id = 'p-dinner';
+    assert false, 'pending must not be reviewable';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into splits (user_id, transaction_id, person_id, amount_cents)
+    select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'p-dinner';
+    assert false, 'pending must not be splittable';
+  exception when check_violation then null;
+  end;
+end $$;
 
 -- sync 2: Plaid removes the pending row (posted version not here yet)
 select apply_plaid_sync('10000000-0000-0000-0000-000000000001', '[]'::jsonb, '["p-dinner"]'::jsonb, 'cursor-2');
@@ -66,16 +77,38 @@ select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
 do $$ begin
   assert (select count(*) from transactions where plaid_transaction_id = 'x-dinner') = 1, 'no duplicates';
   assert (select notes from transactions where plaid_transaction_id = 'x-dinner') = 'bday', 'notes carried over';
-  assert (select reviewed_at from transactions where plaid_transaction_id = 'x-dinner') is not null, 'reviewed carried over';
   assert (select user_kind from transactions where plaid_transaction_id = 'x-dinner') = 'expense', 'kind carried over';
-  assert (select t.plaid_transaction_id from splits s join transactions t on t.id = s.transaction_id) = 'x-dinner', 'split re-pointed';
+  assert (select reviewed_at from transactions where plaid_transaction_id = 'x-dinner') is null, 'posted row lands in To review';
+end $$;
+
+-- now posted: split it and mark it done
+insert into splits (user_id, transaction_id, person_id, amount_cents)
+select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'x-dinner';
+update transactions set reviewed_at = now() where plaid_transaction_id = 'x-dinner';
+-- a transfer leg reviewed before its other half shows up
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
+  {"plaid_transaction_id":"t2-out","plaid_account_id":"acc-chk","pending":false,"amount_cents":-7000,"txn_date":"2026-11-20","posted_date":"2026-11-20","name":"MOVE","auto_kind":"expense"}
+]$j$::jsonb, '[]'::jsonb, 'cursor-4');
+update transactions set reviewed_at = now() where plaid_transaction_id = 't2-out';
+
+-- sync 5: Plaid changes the reviewed dinner, removes it, and the transfer's other half arrives
+select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
+  {"plaid_transaction_id":"x-dinner","plaid_account_id":"acc-chk","pending_transaction_id":"p-dinner","pending":false,"amount_cents":-99900,"txn_date":"2026-11-11","posted_date":"2026-11-12","name":"CHANGED","auto_kind":"income"},
+  {"plaid_transaction_id":"t2-in","plaid_account_id":"acc-sav","pending":false,"amount_cents":7000,"txn_date":"2026-11-20","posted_date":"2026-11-20","name":"MOVE IN","auto_kind":"income"}
+]$j$::jsonb, '["x-dinner"]'::jsonb, 'cursor-5');
+do $$ begin
+  assert (select amount_cents from transactions where plaid_transaction_id = 'x-dinner') = -14000, 'reviewed amount frozen';
+  assert (select name from transactions where plaid_transaction_id = 'x-dinner') = 'DINNER PLACE', 'reviewed name frozen';
+  assert (select removed_at from transactions where plaid_transaction_id = 'x-dinner') is null, 'reviewed not removed by Plaid';
+  assert (select auto_kind from transactions where plaid_transaction_id = 't2-out') = 'expense', 'reviewed row not re-kinded by transfer detection';
+  assert (select cursor from plaid_items where id = '10000000-0000-0000-0000-000000000001') = 'cursor-5', 'cursor still advances';
 end $$;
 
 -- RLS + view as "me"
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
 do $$ begin
-  assert (select count(*) from v_transactions) = 3, 'view hides removed + pre-start rows';
+  assert (select count(*) from v_transactions) = 5, 'view hides removed + pre-start rows';
   assert (select my_amount_cents from v_transactions where plaid_transaction_id = 'x-dinner') = -6000, 'my share after split';
   begin
     perform access_token_enc from plaid_items;

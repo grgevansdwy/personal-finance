@@ -116,8 +116,14 @@ export function TransactionPanel({
 
         <div className="flex items-end justify-between">
           <div>
-            <p className="num text-2xl">{formatCents(txn.amount_cents, { sign: true })}</p>
-            {txn.split_cents > 0 && <p className="text-xs text-muted">Your share {formatCents(Math.abs(txn.my_amount_cents))}</p>}
+            {txn.split_cents > 0 ? (
+              <>
+                <p className="num text-2xl" title="Your share after the split">{formatCents(txn.my_amount_cents, { sign: true })}</p>
+                <p className="text-xs text-muted">Your share · {formatCents(Math.abs(txn.amount_cents))} total charged</p>
+              </>
+            ) : (
+              <p className="num text-2xl">{formatCents(txn.amount_cents, { sign: true })}</p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {txn.pending && <span className="badge badge-warn">Pending</span>}
@@ -168,7 +174,10 @@ export function TransactionPanel({
           </label>
         </section>
 
-        {txn.amount_cents < 0 && (
+        {txn.amount_cents < 0 && txn.pending && (
+          <p className="text-xs text-muted">Pending: the amount can still change, so splitting and marking done unlock once it posts.</p>
+        )}
+        {txn.amount_cents < 0 && !txn.pending && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
               <span className="label">Split · who owes me</span>
@@ -227,7 +236,9 @@ export function TransactionPanel({
         )}
 
         <div className="pt-2 border-t border-line flex justify-end">
-          {txn.reviewed_at === null ? (
+          {txn.pending ? (
+            <button className="btn" disabled title="You can review it once it posts">Waiting to post</button>
+          ) : txn.reviewed_at === null ? (
             <button className="btn btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: true }), onClose)}>Done reviewing</button>
           ) : (
             <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: false }))}>Send back to review</button>

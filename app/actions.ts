@@ -66,23 +66,35 @@ export async function updateTransactions(input: z.input<typeof BulkInput>): Prom
 
   const patch: Record<string, unknown> = {};
   if (categoryId !== undefined) patch.user_category_id = categoryId;
-  if (reviewed !== undefined) patch.reviewed_at = reviewed ? new Date().toISOString() : null;
   if (notes !== undefined) patch.notes = notes?.trim() ? notes.trim() : null;
   if (Object.keys(patch).length) {
     const { error } = await supabase.from("transactions").update(patch).in("id", ids);
     if (error) return fail(error.message);
+  }
+  let skippedPending = 0;
+  if (reviewed === false) {
+    const { error } = await supabase.from("transactions").update({ reviewed_at: null }).in("id", ids);
+    if (error) return fail(error.message);
+  } else if (reviewed === true) {
+    // Pending amounts can still change, so they stay in To review until they post.
+    const { data, error } = await supabase
+      .from("transactions").update({ reviewed_at: new Date().toISOString() })
+      .in("id", ids).eq("pending", false).select("id");
+    if (error) return fail(error.message);
+    skippedPending = ids.length - (data?.length ?? 0);
+    if (skippedPending === ids.length) return fail("Pending transactions can't be marked done until they post.");
   }
   if (counted !== undefined) {
     const err = await countedToKinds(supabase, ids, counted);
     if (err) return fail(err);
   }
   done();
-  return ok();
+  return ok(skippedPending ? `Done. ${skippedPending} pending left in To review until they post.` : undefined);
 }
 
 export async function markAllReviewed(): Promise<ActionResult> {
   const { supabase } = await requireUser();
-  const { data, error } = await supabase.from("v_transactions").select("id").is("reviewed_at", null).limit(5000);
+  const { data, error } = await supabase.from("v_transactions").select("id").is("reviewed_at", null).eq("pending", false).limit(5000);
   if (error) return fail(error.message);
   const ids = (data ?? []).map((r) => r.id as string);
   for (let i = 0; i < ids.length; i += 500) {
@@ -116,6 +128,7 @@ async function applyRuleToHistory(db: Awaited<ReturnType<typeof requireUser>>["s
       .from("transactions")
       .select("id, name, merchant_name, original_description, user_category_id, user_kind, auto_category_id, auto_kind")
       .is("removed_at", null)
+      .is("reviewed_at", null) // reviewed transactions are frozen
       .range(offset, offset + 999);
     if (error) throw new Error(error.message);
     for (const t of data ?? []) {
@@ -268,8 +281,9 @@ export async function saveSplits(input: z.input<typeof SplitInput>): Promise<Act
   if (!parsed.success) return fail("Invalid split");
   const { supabase, user } = await requireUser();
   const { transactionId, splits, replace } = parsed.data;
-  const { data: t } = await supabase.from("transactions").select("amount_cents").eq("id", transactionId).maybeSingle();
+  const { data: t } = await supabase.from("transactions").select("amount_cents, pending").eq("id", transactionId).maybeSingle();
   if (!t) return fail("Transaction not found");
+  if (t.pending) return fail("Pending transactions can't be split until they post.");
   if (t.amount_cents >= 0) return fail("Only money going out can be split");
 
   const { data: existing } = await supabase.from("splits").select("id, status, amount_cents").eq("transaction_id", transactionId);
@@ -297,8 +311,9 @@ export async function saveSplits(input: z.input<typeof SplitInput>): Promise<Act
 export async function splitEvenlyWith(transactionId: string, personIds: string[], includeMe = true): Promise<ActionResult> {
   if (!uuid.safeParse(transactionId).success || !uuids.safeParse(personIds).success) return fail("Invalid input");
   const { supabase } = await requireUser();
-  const { data: t } = await supabase.from("transactions").select("amount_cents").eq("id", transactionId).maybeSingle();
+  const { data: t } = await supabase.from("transactions").select("amount_cents, pending").eq("id", transactionId).maybeSingle();
   if (!t) return fail("Transaction not found");
+  if (t.pending) return fail("Pending transactions can't be split until they post.");
   const parts = splitEvenly(Math.abs(t.amount_cents), personIds.length + (includeMe ? 1 : 0));
   // I take the last share so any leftover cent is on friends (first shares get the remainder).
   return saveSplits({ transactionId, splits: personIds.map((personId, i) => ({ personId, amountCents: parts[i] })) });
