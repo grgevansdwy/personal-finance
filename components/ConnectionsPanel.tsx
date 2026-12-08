@@ -63,7 +63,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow
               className="btn"
               disabled={pending}
               onClick={() => start(async () => {
-                try { await post("/api/plaid/sandbox", { action: "create" }); toast("Sandbox test bank added"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); }
+                try { await post("/api/plaid/sandbox", { action: "create" }); toast("Sandbox test bank added. Transactions load in the background; press Refresh now in a minute."); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); }
                 router.refresh();
               })}
             >

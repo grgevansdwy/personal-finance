@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { Products, SandboxItemFireWebhookRequestWebhookCodeEnum } from "plaid/legacy";
 import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
@@ -5,9 +6,9 @@ import { env } from "@/lib/env";
 import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
 import { decryptToken, encryptToken } from "@/lib/plaid/tokens";
-import { syncItem, upsertAccounts } from "@/lib/sync/syncItem";
+import { syncUntilReady, upsertAccounts } from "@/lib/sync/syncItem";
 
-export const maxDuration = 60;
+export const maxDuration = 180; // room for the background sync after linking
 
 // Sandbox-only helpers for testing without real banks. Disabled outside PLAID_ENV=sandbox.
 const Body = z.discriminatedUnion("action", [
@@ -54,7 +55,8 @@ export async function POST(req: Request) {
       if (error) throw new Error(error.message);
       const acc = await plaid().accountsGet({ access_token: ex.data.access_token });
       await upsertAccounts(item, acc.data.accounts);
-      await syncItem(item.id, "link").catch(() => {});
+      // History takes a moment to prepare; keep syncing in the background after responding.
+      after(() => syncUntilReady(item.id));
       return Response.json({ ok: true, itemId: item.id });
     }
 

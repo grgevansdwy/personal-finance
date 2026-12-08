@@ -77,6 +77,27 @@ async function loadContext(userId: string, itemId: string) {
  * Pull everything new from Plaid for one Item and apply it atomically.
  * Safe to call any number of times; concurrent calls are skipped by a lease lock.
  */
+const TRANSIENT_ERRORS = new Set(["INTERNAL_SERVER_ERROR", "PLANNED_MAINTENANCE", "RATE_LIMIT_EXCEEDED", "RATE_LIMIT"]);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Right after linking, Plaid needs a few seconds to minutes to prepare history.
+ * Webhooks normally announce it, but they can't reach a laptop, so poll for a while.
+ */
+export async function syncUntilReady(itemId: string, maxMs = 120_000) {
+  const deadline = Date.now() + maxMs;
+  for (let wait = 3000; ; wait = Math.min(wait * 2, 20_000)) {
+    try {
+      const r = await syncItem(itemId, "link");
+      if ("updateStatus" in r && r.updateStatus === "HISTORICAL_UPDATE_COMPLETE") return;
+    } catch (e) {
+      console.error("sync after link", plaidErrorMessage(e));
+    }
+    if (Date.now() + wait > deadline) return;
+    await sleep(wait);
+  }
+}
+
 export async function syncItem(itemId: string, source: SyncSource, meta: { webhookType?: string; webhookCode?: string } = {}) {
   const db = serviceClient();
   const started = Date.now();
@@ -110,6 +131,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
     let modified: Transaction[] = [];
     let removed: RemovedTransaction[] = [];
     let cursor = startCursor;
+    let updateStatus: string | undefined;
 
     for (let attempt = 0; ; attempt++) {
       try {
@@ -127,10 +149,17 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
           removed.push(...res.data.removed);
           hasMore = res.data.has_more;
           cursor = res.data.next_cursor;
+          updateStatus = res.data.transactions_update_status;
         }
         break;
       } catch (e) {
-        if (plaidErrorCode(e) === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" && attempt < 3) continue;
+        const code = plaidErrorCode(e);
+        if (code === "TRANSACTIONS_SYNC_MUTATION_DURING_PAGINATION" && attempt < 3) continue;
+        // Plaid's own temporary failures: wait and try again (1s, 2s, 4s).
+        if (code && TRANSIENT_ERRORS.has(code) && attempt < 3) {
+          await sleep(1000 * 2 ** attempt);
+          continue;
+        }
         throw e;
       }
     }
@@ -152,7 +181,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
       await db.from("plaid_items").update({ status: "active" }).eq("id", item.id);
     }
     await snapshotBalances(item.user_id, item.id);
-    return { added: log.added, modified: log.modified, removed: log.removed };
+    return { added: log.added, modified: log.modified, removed: log.removed, updateStatus };
   } catch (e) {
     log.error = plaidErrorMessage(e);
     const code = plaidErrorCode(e);

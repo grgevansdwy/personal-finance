@@ -1,11 +1,12 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
 import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
 import { encryptToken } from "@/lib/plaid/tokens";
-import { syncItem, upsertAccounts } from "@/lib/sync/syncItem";
+import { syncUntilReady, upsertAccounts } from "@/lib/sync/syncItem";
 
-export const maxDuration = 60;
+export const maxDuration = 180; // room for the background sync after linking
 
 const Body = z.object({
   publicToken: z.string().min(1),
@@ -60,7 +61,8 @@ export async function POST(req: Request) {
     await upsertAccounts(item, acc.data.accounts);
 
     // First sync turns on SYNC_UPDATES_AVAILABLE webhooks. Data may still be preparing; that's fine.
-    await syncItem(item.id, "link").catch((e) => console.error("initial sync", plaidErrorMessage(e)));
+    // History takes a moment to prepare; keep syncing in the background after responding.
+    after(() => syncUntilReady(item.id));
 
     return Response.json({ itemId: item.id });
   } catch (e) {
