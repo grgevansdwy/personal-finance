@@ -14,7 +14,7 @@ import { useToast } from "@/components/useToast";
 
 export function CountedPill({ kind, onClick, disabled, busy }: { kind: Txn["kind"]; onClick?: () => void; disabled?: boolean; busy?: boolean }) {
   const counted = isCounted(kind);
-  const label = counted ? "Counted" : kind === "transfer" ? "Transfer" : "Not counted";
+  const label = counted ? "Counted" : "Not counted";
   return (
     <button
       type="button"

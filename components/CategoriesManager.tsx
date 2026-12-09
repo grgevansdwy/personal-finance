@@ -9,7 +9,7 @@ import { useToast } from "@/components/useToast";
 
 const FIELD_LABEL = { merchant: "Merchant", description: "Bank description", any: "Merchant or description" } as const;
 const OP_LABEL = { equals: "is", contains: "contains", starts_with: "starts with" } as const;
-const KIND_LABEL = { income: "Counted (income)", expense: "Counted (spending)", transfer: "Not counted (transfer)", excluded: "Not counted" } as const;
+const KIND_LABEL = { income: "Counted (income)", expense: "Counted (spending)", transfer: "Not counted", excluded: "Not counted" } as const;
 
 export function CategoriesManager({ categories, rules, counts }: { categories: Category[]; rules: Rule[]; counts: Record<string, number> }) {
   const { pending, isBusy, begin } = useBusy();
