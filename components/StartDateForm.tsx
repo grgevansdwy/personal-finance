@@ -19,7 +19,7 @@ export function StartDateForm({ value }: { value: string }) {
       }}
     >
       <input className="input" type="date" value={v} onChange={(e) => setV(e.target.value)} />
-      <button className="btn" disabled={pending || v === value}>Save</button>
+      <button className="btn" disabled={pending || v === value} aria-busy={pending}>Save</button>
       {msg && <span className="text-xs text-muted">{msg}</span>}
     </form>
   );

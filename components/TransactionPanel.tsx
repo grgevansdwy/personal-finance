@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useBusy } from "@/components/useBusy";
 import type { Category, Person, Split, Txn } from "@/lib/types";
 import { isCounted } from "@/lib/types";
 import { formatCents, parseDollarsToCents, splitEvenly } from "@/lib/money";
@@ -32,7 +33,7 @@ export function TransactionPanel({
   people: Person[];
   onClose: () => void;
 }) {
-  const [pending, start] = useTransition();
+  const { pending, isBusy, begin } = useBusy();
   const { toast, Toast } = useToast();
   const [notes, setNotes] = useState(txn.notes ?? "");
   const bankName = txn.merchant_name ?? txn.name;
@@ -51,7 +52,7 @@ export function TransactionPanel({
     if (draft.date !== txn.txn_date) input.date = draft.date === txn.bank_txn_date ? null : draft.date;
     if (!txn.pending && signed !== txn.amount_cents) input.amountCents = signed === txn.bank_amount_cents ? null : signed;
     if (Object.keys(input).length === 1) return setEditing(false);
-    run(() => updateTransactions(input), () => setEditing(false));
+    run("details", () => updateTransactions(input), () => setEditing(false));
   }
   const requested = splits.filter((s) => s.status === "requested");
   const open = splits.filter((s) => s.status === "open");
@@ -70,8 +71,9 @@ export function TransactionPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  function run(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
-    start(async () => {
+
+  function run(key: string, fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
+    begin(key, async () => {
       const r = await fn();
       if (!r.ok) toast(r.error ?? "Something went wrong", "error");
       else {
@@ -84,35 +86,71 @@ export function TransactionPanel({
   function evenSplit() {
     const n = entries.length + 1; // + me
     const parts = splitEvenly(total - requestedTotal, n);
-    setEntries((es) => es.map((e, i) => ({ ...e, amount: (parts[i] / 100).toFixed(2) })));
+    const next = entries.map((e, i) => ({ ...e, amount: (parts[i] / 100).toFixed(2) }));
+    setEntries(next);
+    autoSaveSplit(next);
   }
 
-  function saveSplitEntries() {
-    start(async () => {
+  // Splits save themselves whenever every row is complete. Saves run one at a time;
+  // the latest edit made during a save is saved right after it.
+  const [splitStatus, setSplitStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const savingRef = useRef(false);
+  const queuedRef = useRef<Entry[] | null>(null);
+  const lastSavedRef = useRef(signature(entries));
+
+  function signature(es: Entry[]) {
+    return JSON.stringify(es.map((e) => [e.personId === NEW ? `new:${e.newName.trim().toLowerCase()}` : e.personId, parseDollarsToCents(e.amount)]));
+  }
+  function shareOf(es: Entry[]) {
+    return total - requestedTotal - es.reduce((a, e) => a + (parseDollarsToCents(e.amount) ?? 0), 0);
+  }
+  function complete(es: Entry[]) {
+    return es.every((e) => (e.personId === NEW ? e.newName.trim() : e.personId) && (parseDollarsToCents(e.amount) ?? 0) > 0);
+  }
+
+  function autoSaveSplit(next: Entry[]) {
+    if (!complete(next) || shareOf(next) < 0) return;
+    if (signature(next) === lastSavedRef.current) return;
+    if (savingRef.current) { queuedRef.current = next; return; }
+    void saveSplitNow(next);
+  }
+
+  async function saveSplitNow(next: Entry[]) {
+    savingRef.current = true;
+    setSplitStatus("saving");
+    try {
       const resolved: { personId: string; amountCents: number }[] = [];
-      for (const e of entries) {
-        const cents = parseDollarsToCents(e.amount);
-        if (!cents) return toast("Every row needs an amount", "error");
+      for (const e of next) {
         let personId = e.personId;
-        if (!personId) return toast("Pick who owes you for every row", "error");
         if (personId === NEW) {
-          if (!e.newName.trim()) return toast("Pick or type a name for every row", "error");
           const r = await createPerson(e.newName);
-          if (!r.ok || !r.id) return toast(r.ok ? "Couldn't add person" : r.error, "error");
+          if (!r.ok || !r.id) throw new Error(r.ok ? "Couldn't add person" : r.error);
           personId = r.id;
+          const name = e.newName;
+          setEntries((es) => es.map((x) => (x.personId === NEW && x.newName === name ? { ...x, personId: r.id!, newName: "" } : x)));
         }
-        resolved.push({ personId, amountCents: cents });
+        resolved.push({ personId, amountCents: parseDollarsToCents(e.amount)! });
       }
       if (resolved.length === 0) {
-        // Remove all open splits
-        for (const s of open) await deleteSplit(s.id);
-        return toast("Split removed");
+        for (const s of open) {
+          const r = await deleteSplit(s.id);
+          if (!r.ok) throw new Error(r.error);
+        }
+      } else {
+        const r = await saveSplits({ transactionId: txn.id, splits: resolved });
+        if (!r.ok) throw new Error(r.error);
       }
-      const r = await saveSplits({ transactionId: txn.id, splits: resolved });
-      if (!r.ok) return toast(r.error, "error");
-      setEntries(resolved.map((x) => ({ personId: x.personId, newName: "", amount: (x.amountCents / 100).toFixed(2) })));
-      toast("Split saved. It's on your Owed to me list.");
-    });
+      lastSavedRef.current = signature(resolved.map((x) => ({ personId: x.personId, newName: "", amount: (x.amountCents / 100).toFixed(2) })));
+      setSplitStatus("saved");
+    } catch (err) {
+      setSplitStatus("error");
+      toast(err instanceof Error ? err.message : "Couldn't save the split", "error");
+    } finally {
+      savingRef.current = false;
+      const q = queuedRef.current;
+      queuedRef.current = null;
+      if (q) autoSaveSplit(q);
+    }
   }
 
   const myShare = total - requestedTotal - entries.reduce((a, e) => a + (parseDollarsToCents(e.amount) ?? 0), 0);
@@ -145,7 +183,7 @@ export function TransactionPanel({
           </div>
           <div className="flex items-center gap-2">
             {txn.pending && <span className="badge badge-warn">Pending</span>}
-            <CountedPill kind={txn.kind} disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], counted: !isCounted(txn.kind) }))} />
+            <CountedPill kind={txn.kind} busy={isBusy("counted")} onClick={() => run("counted", () => updateTransactions({ ids: [txn.id], counted: !isCounted(txn.kind) }))} />
           </div>
         </div>
 
@@ -197,7 +235,7 @@ export function TransactionPanel({
               </div>
               {txn.pending && <p className="text-xs text-muted">The amount can change at the bank, so you can edit it once it posts.</p>}
               <div className="flex justify-end">
-                <button type="submit" className="btn btn-sm btn-primary" disabled={pending}>Save</button>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={pending} aria-busy={isBusy("details")}>Save</button>
               </div>
             </form>
           ) : (
@@ -213,14 +251,15 @@ export function TransactionPanel({
                     <button
                       className="ml-2 underline text-muted"
                       disabled={pending}
-                      onClick={() => run(() => updateTransactions({
+                      aria-busy={isBusy("reset")}
+                      onClick={() => run("reset", () => updateTransactions({
                         ids: [txn.id],
                         name: null,
                         date: null,
                         ...(txn.user_amount_cents !== null ? { amountCents: null } : {}),
                       }))}
                     >
-                      Reset to bank values
+                      {isBusy("reset") && <span className="spinner mr-1" />}Reset to bank values
                     </button>
                   </dd>
                 </>
@@ -234,12 +273,12 @@ export function TransactionPanel({
 
         <section className="space-y-2">
           <label className="block">
-            <span className="label">Category</span>
+            <span className="label flex items-center gap-1.5">Category {isBusy("category") && <span className="spinner" aria-label="Saving" />}</span>
             <select
               className="input w-full mt-1"
               value={txn.category_id ?? ""}
               disabled={pending}
-              onChange={(e) => run(() => updateTransactions({ ids: [txn.id], categoryId: e.target.value || null }))}
+              onChange={(e) => run("category", () => updateTransactions({ ids: [txn.id], categoryId: e.target.value || null }))}
             >
               <option value="">—</option>
               {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -248,7 +287,8 @@ export function TransactionPanel({
           <button
             className="btn btn-sm w-full"
             disabled={pending}
-            onClick={() => run(() => createRuleFromTransaction(txn.id))}
+            aria-busy={isBusy("rule")}
+            onClick={() => run("rule", () => createRuleFromTransaction(txn.id))}
             title={`Future transactions from “${bankName}” get this category (and 'not counted' if it's not counted).`}
           >
             <span className="min-w-0 truncate">Apply to future from “{bankName}”</span>
@@ -257,12 +297,12 @@ export function TransactionPanel({
 
         <section>
           <label className="block">
-            <span className="label">Notes</span>
+            <span className="label flex items-center gap-1.5">Notes {isBusy("notes") && <><span className="spinner" /> <span className="normal-case">Saving…</span></>}</span>
             <textarea
               className="input w-full mt-1 h-20 py-2"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              onBlur={() => notes !== (txn.notes ?? "") && run(() => updateTransactions({ ids: [txn.id], notes }))}
+              onBlur={() => notes !== (txn.notes ?? "") && run("notes", () => updateTransactions({ ids: [txn.id], notes }))}
             />
           </label>
         </section>
@@ -288,7 +328,11 @@ export function TransactionPanel({
                   className="input flex-1 min-w-0"
                   aria-label="Person"
                   value={e.personId}
-                  onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, personId: ev.target.value } : x)))}
+                  onChange={(ev) => {
+                    const next = entries.map((x, j) => (j === i ? { ...x, personId: ev.target.value } : x));
+                    setEntries(next);
+                    autoSaveSplit(next);
+                  }}
                 >
                   <option value="" disabled>Who?</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -301,6 +345,8 @@ export function TransactionPanel({
                     autoFocus
                     value={e.newName}
                     onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, newName: ev.target.value } : x)))}
+                    onBlur={() => autoSaveSplit(entries)}
+                    onKeyDown={(ev) => ev.key === "Enter" && ev.currentTarget.blur()}
                   />
                 )}
                 <input
@@ -310,15 +356,30 @@ export function TransactionPanel({
                   placeholder="0.00"
                   value={e.amount}
                   onChange={(ev) => setEntries((es) => es.map((x, j) => (j === i ? { ...x, amount: ev.target.value } : x)))}
+                  onBlur={() => autoSaveSplit(entries)}
+                  onKeyDown={(ev) => ev.key === "Enter" && ev.currentTarget.blur()}
                 />
-                <button className="btn btn-sm btn-ghost" aria-label="Remove" onClick={() => setEntries((es) => es.filter((_, j) => j !== i))}>✕</button>
+                <button
+                  className="btn btn-sm btn-ghost"
+                  aria-label="Remove"
+                  onClick={() => {
+                    const next = entries.filter((_, j) => j !== i);
+                    setEntries(next);
+                    autoSaveSplit(next);
+                  }}
+                >
+                  ✕
+                </button>
               </div>
             ))}
             <div className="flex items-center justify-between">
               <button className="btn btn-sm" onClick={() => setEntries((es) => [...es, { personId: people.length ? "" : NEW, newName: "", amount: "" }])}>+ Add person</button>
-              {(entries.length > 0 || open.length > 0) && (
-                <button className="btn btn-sm btn-primary" disabled={pending || myShare < 0} onClick={saveSplitEntries}>Save split</button>
-              )}
+              <span className="text-xs text-muted flex items-center gap-1.5" aria-live="polite">
+                {splitStatus === "saving" ? (<><span className="spinner" /> Saving…</>)
+                  : entries.length > 0 && !complete(entries) ? "Fill in who and how much to save"
+                  : splitStatus === "saved" ? "✓ Saved"
+                  : null}
+              </span>
             </div>
             {(entries.length > 0 || requested.length > 0) && (
               <p className={`text-xs ${myShare < 0 ? "text-neg" : "text-muted"}`}>
@@ -332,9 +393,9 @@ export function TransactionPanel({
           {txn.pending ? (
             <button className="btn" disabled title="You can review it once it posts">Waiting to post</button>
           ) : txn.reviewed_at === null ? (
-            <button className="btn btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: true }), onClose)}>Done reviewing</button>
+            <button className="btn btn-primary" disabled={pending} aria-busy={isBusy("done")} onClick={() => run("done", () => updateTransactions({ ids: [txn.id], reviewed: true }), onClose)}>Done reviewing</button>
           ) : (
-            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [txn.id], reviewed: false }))}>Send back to review</button>
+            <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy("undo")} onClick={() => run("undo", () => updateTransactions({ ids: [txn.id], reviewed: false }))}>Send back to review</button>
           )}
         </div>
         <Toast />

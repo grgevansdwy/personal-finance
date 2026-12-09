@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
+import { useBusy } from "@/components/useBusy";
 import clsx from "clsx";
 import type { Category, Person, Split, Txn } from "@/lib/types";
 import { isCounted } from "@/lib/types";
@@ -11,14 +12,15 @@ import { MerchantIcon } from "@/components/MerchantIcon";
 import { TransactionPanel } from "@/components/TransactionPanel";
 import { useToast } from "@/components/useToast";
 
-export function CountedPill({ kind, onClick, disabled }: { kind: Txn["kind"]; onClick?: () => void; disabled?: boolean }) {
+export function CountedPill({ kind, onClick, disabled, busy }: { kind: Txn["kind"]; onClick?: () => void; disabled?: boolean; busy?: boolean }) {
   const counted = isCounted(kind);
   const label = counted ? "Counted" : kind === "transfer" ? "Transfer" : "Not counted";
   return (
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      disabled={disabled || busy}
+      aria-busy={busy || undefined}
       title={counted ? "Counts toward income/spending. Click to stop counting it." : "Not in income/spending. Click to count it."}
       className={clsx(
         "badge cursor-pointer transition-colors hover:ring-1 hover:ring-accent",
@@ -46,7 +48,7 @@ export function TransactionsTable({
   const reviewTab = tab === "review";
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const { pending, isBusy, begin } = useBusy();
   const { toast, Toast } = useToast();
   const splitsByTxn = useMemo(() => {
     const m = new Map<string, Split[]>();
@@ -62,8 +64,8 @@ export function TransactionsTable({
       return n;
     });
 
-  function run(fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
-    start(async () => {
+  function run(key: string, fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) {
+    begin(key, async () => {
       const r = await fn();
       if (!r.ok) toast(r.error ?? "Something went wrong", "error");
       else {
@@ -88,19 +90,19 @@ export function TransactionsTable({
             onChange={(e) => {
               const v = e.target.value;
               e.target.value = "";
-              if (v) run(() => updateTransactions({ ids, categoryId: v }));
+              if (v) run("bulk-cat", () => updateTransactions({ ids, categoryId: v }));
             }}
           >
             <option value="" disabled>Set category…</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: true }))}>Counted</button>
-          <button className="btn btn-sm" disabled={pending} onClick={() => run(() => updateTransactions({ ids, counted: false }))}>Not counted</button>
+          <button className="btn btn-sm" disabled={pending} aria-busy={isBusy("bulk-on")} onClick={() => run("bulk-on", () => updateTransactions({ ids, counted: true }))}>Counted</button>
+          <button className="btn btn-sm" disabled={pending} aria-busy={isBusy("bulk-off")} onClick={() => run("bulk-off", () => updateTransactions({ ids, counted: false }))}>Not counted</button>
           {tab !== "reviewed" && (
-            <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: true }), () => setSelected(new Set()))}>Mark done</button>
+            <button className="btn btn-sm btn-primary" disabled={pending} aria-busy={isBusy("bulk-done")} onClick={() => run("bulk-done", () => updateTransactions({ ids, reviewed: true }), () => setSelected(new Set()))}>Mark done</button>
           )}
           {!reviewTab && (
-            <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids, reviewed: false }), () => setSelected(new Set()))}>Back to review</button>
+            <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy("bulk-undo")} onClick={() => run("bulk-undo", () => updateTransactions({ ids, reviewed: false }), () => setSelected(new Set()))}>Back to review</button>
           )}
           <button className="btn btn-sm btn-ghost ml-auto" onClick={() => setSelected(new Set())}>Clear</button>
         </div>
@@ -109,8 +111,9 @@ export function TransactionsTable({
           <button
             className="btn btn-sm"
             disabled={pending}
+            aria-busy={isBusy("all-done")}
             onClick={() => {
-              if (confirm("Mark every transaction in To review as done?")) run(() => markAllReviewed());
+              if (confirm("Mark every transaction in To review as done?")) run("all-done", () => markAllReviewed());
             }}
           >
             Mark all done
@@ -183,16 +186,19 @@ export function TransactionsTable({
                     <span className="block text-muted">{t.institution_name}</span>
                   </td>
                   <td className="py-2 pr-3">
+                    <span className="flex items-center gap-1.5">
                     <select
                       className="input h-8 text-sm max-w-44"
                       aria-label="Category"
                       value={t.category_id ?? ""}
-                      disabled={pending}
-                      onChange={(e) => run(() => updateTransactions({ ids: [t.id], categoryId: e.target.value || null }))}
+                      disabled={isBusy(`cat:${t.id}`)}
+                      onChange={(e) => run(`cat:${t.id}`, () => updateTransactions({ ids: [t.id], categoryId: e.target.value || null }))}
                     >
                       <option value="">—</option>
                       {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                     </select>
+                    {isBusy(`cat:${t.id}`) && <span className="spinner text-muted" aria-label="Saving" />}
+                    </span>
                   </td>
                   <td className="py-2 pr-3 text-right whitespace-nowrap">
                     {t.split_cents > 0 ? (
@@ -208,13 +214,24 @@ export function TransactionsTable({
                     )}
                   </td>
                   <td className="py-2 pr-3">
-                    <CountedPill kind={t.kind} disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], counted: !counted }))} />
+                    <CountedPill kind={t.kind} busy={isBusy(`cnt:${t.id}`)} onClick={() => run(`cnt:${t.id}`, () => updateTransactions({ ids: [t.id], counted: !counted }))} />
                   </td>
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-1 justify-end">
-                      <button className="btn btn-sm" onClick={() => setOpenId(t.id)} title={t.pending ? "Pending: you can review it once it posts" : "Edit, split or mark done"}>
+                      <button className="btn btn-sm" onClick={() => setOpenId(t.id)} title="Edit details or split">
                         Edit{tSplits.length ? ` · split ${tSplits.length}` : ""}
                       </button>
+                      {t.pending ? (
+                        <span className="text-xs text-muted px-2" title="The amount can still change. You can review it once it posts.">Waiting to post</span>
+                      ) : t.reviewed_at === null ? (
+                        <button className="btn btn-sm btn-primary" aria-busy={isBusy(`done:${t.id}`)} onClick={() => run(`done:${t.id}`, () => updateTransactions({ ids: [t.id], reviewed: true }))} title="Mark reviewed">
+                          Done
+                        </button>
+                      ) : (
+                        <button className="btn btn-sm btn-ghost" aria-busy={isBusy(`undo:${t.id}`)} onClick={() => run(`undo:${t.id}`, () => updateTransactions({ ids: [t.id], reviewed: false }))} title="Send back to To review">
+                          ✓ Undo
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

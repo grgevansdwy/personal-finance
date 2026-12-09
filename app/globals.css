@@ -108,3 +108,20 @@ h1, h2, h3 { color: var(--p-heading); font-weight: 500; letter-spacing: -0.02em;
 @media (prefers-color-scheme: dark) {
   :root { --series-1: #338ced; --series-2: #e76624; --chart-grid: #1d2e32; }
 }
+
+/* Loading state: any button/badge with aria-busy="true" shows a spinner and blocks clicks. */
+@keyframes p-spin { to { transform: rotate(360deg); } }
+.spinner {
+  display: inline-block; width: .85em; height: .85em; border-radius: 9999px;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: p-spin .6s linear infinite; vertical-align: -0.1em; flex: none;
+}
+.btn[aria-busy="true"], .badge[aria-busy="true"] { pointer-events: none; opacity: .75; }
+.btn[aria-busy="true"]::before, .badge[aria-busy="true"]::before {
+  content: ""; width: .85em; height: .85em; border-radius: 9999px;
+  border: 2px solid currentColor; border-right-color: transparent;
+  animation: p-spin .6s linear infinite; flex: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner, .btn[aria-busy="true"]::before, .badge[aria-busy="true"]::before { animation-duration: 1.5s; }
+}

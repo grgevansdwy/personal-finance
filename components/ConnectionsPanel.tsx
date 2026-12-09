@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "@/components/useBusy";
 import { useRouter } from "next/navigation";
 import type { AccountRow, ItemRow } from "@/lib/queries";
 import { formatCents } from "@/lib/money";
@@ -21,7 +22,7 @@ const LIMIT = 10;
 
 export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production" }) {
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const { pending, isBusy, begin } = useBusy();
   const [syncing, setSyncing] = useState<string | null>(null);
   const { toast, Toast } = useToast();
   const used = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
@@ -62,7 +63,8 @@ export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow
             <button
               className="btn"
               disabled={pending}
-              onClick={() => start(async () => {
+              aria-busy={isBusy("sandbox")}
+              onClick={() => begin("sandbox", async () => {
                 try { await post("/api/plaid/sandbox", { action: "create" }); toast("Sandbox test bank added. Transactions load in the background; press Refresh now in a minute."); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); }
                 router.refresh();
               })}
@@ -93,19 +95,20 @@ export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow
               {item.status !== "disconnected" && item.status !== "revoked" && (
                 <div className="flex flex-wrap gap-2">
                   {needsLogin && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
-                  <button className="btn btn-sm" disabled={syncing === item.id} onClick={() => refresh(item.id)}>{syncing === item.id ? "Syncing…" : "Refresh now"}</button>
+                  <button className="btn btn-sm" disabled={syncing === item.id} aria-busy={syncing === item.id} onClick={() => refresh(item.id)}>{syncing === item.id ? "Syncing…" : "Refresh now"}</button>
                   {plaidEnv === "sandbox" && (
                     <>
-                      <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => start(async () => { try { await post("/api/plaid/sandbox", { action: "fire_webhook", itemId: item.id }); toast("Webhook fired"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } })}>Test webhook</button>
-                      <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => start(async () => { try { await post("/api/plaid/sandbox", { action: "reset_login", itemId: item.id }); toast("Simulated: bank needs sign-in"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } router.refresh(); })}>Simulate sign-in needed</button>
+                      <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy(`hook:${item.id}`)} onClick={() => begin(`hook:${item.id}`, async () => { try { await post("/api/plaid/sandbox", { action: "fire_webhook", itemId: item.id }); toast("Webhook fired"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } })}>Test webhook</button>
+                      <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy(`reset:${item.id}`)} onClick={() => begin(`reset:${item.id}`, async () => { try { await post("/api/plaid/sandbox", { action: "reset_login", itemId: item.id }); toast("Simulated: bank needs sign-in"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } router.refresh(); })}>Simulate sign-in needed</button>
                     </>
                   )}
                   <button
                     className="btn btn-sm btn-ghost text-neg"
                     disabled={pending}
+                    aria-busy={isBusy(`disc:${item.id}`)}
                     onClick={() => {
                       if (confirm(`Disconnect ${item.institution_name}? History is kept, but new transactions stop. This does NOT give back a bank login slot.`)) {
-                        start(async () => { const r = await disconnectItem(item.id); toast(r.ok ? r.message ?? "Disconnected" : r.error, r.ok ? "info" : "error"); });
+                        begin(`disc:${item.id}`, async () => { const r = await disconnectItem(item.id); toast(r.ok ? r.message ?? "Disconnected" : r.error, r.ok ? "info" : "error"); });
                       }
                     }}
                   >
@@ -128,7 +131,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow
                     )}
                   </span>
                   <label className="flex items-center gap-1.5 text-xs text-muted w-20 justify-end">
-                    <input type="checkbox" checked={!a.is_hidden} disabled={pending} onChange={(e) => start(async () => { await setAccountHidden(a.id, !e.target.checked); })} />
+                    {isBusy(`hide:${a.id}`) ? <span className="spinner" aria-label="Saving" /> : <input type="checkbox" checked={!a.is_hidden} disabled={pending} onChange={(e) => { const on = e.target.checked; begin(`hide:${a.id}`, async () => { await setAccountHidden(a.id, !on); }); }} />}
                     Include
                   </label>
                 </li>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { useBusy } from "@/components/useBusy";
 import type { Category } from "@/lib/types";
 import type { Rule } from "@/lib/sync/rules";
 import { createCategory, renameCategory, mergeCategory, createRule, deleteRule } from "@/app/actions";
@@ -11,7 +12,7 @@ const OP_LABEL = { equals: "is", contains: "contains", starts_with: "starts with
 const KIND_LABEL = { income: "Counted (income)", expense: "Counted (spending)", transfer: "Not counted (transfer)", excluded: "Not counted" } as const;
 
 export function CategoriesManager({ categories, rules, counts }: { categories: Category[]; rules: Rule[]; counts: Record<string, number> }) {
-  const [pending, start] = useTransition();
+  const { pending, isBusy, begin } = useBusy();
   const { toast, Toast } = useToast();
   const [newName, setNewName] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -19,8 +20,8 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
   const [rule, setRule] = useState({ matchField: "any" as Rule["match_field"], matchOp: "contains" as Rule["match_op"], matchValue: "", setCategoryId: "", setKind: "" });
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? "—";
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) =>
-    start(async () => {
+  const run = (key: string, fn: () => Promise<{ ok: boolean; error?: string; message?: string }>, after?: () => void) =>
+    begin(key, async () => {
       const r = await fn();
       if (!r.ok) toast(r.error ?? "Error", "error");
       else { toast(r.message ?? "Saved"); after?.(); }
@@ -31,9 +32,9 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
       <section className="space-y-3">
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-base">Categories</h2>
-          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) run(() => createCategory({ name: newName }), () => setNewName("")); }}>
+          <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) run("add-cat", () => createCategory({ name: newName }), () => setNewName("")); }}>
             <input className="input" placeholder="New category, e.g. Coffee" value={newName} onChange={(e) => setNewName(e.target.value)} />
-            <button className="btn btn-primary" disabled={pending || !newName.trim()}>Add</button>
+            <button className="btn btn-primary" disabled={pending || !newName.trim()} aria-busy={isBusy("add-cat")}>Add</button>
           </form>
         </div>
         <ul className="card divide-y divide-line">
@@ -41,9 +42,9 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
             <li key={c.id} className="flex items-center gap-3 px-4 py-2 text-sm">
               <i className="size-2.5 rounded-sm shrink-0" style={{ background: c.color ?? "var(--p-muted)" }} />
               {editing === c.id ? (
-                <form className="flex-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); run(() => renameCategory(c.id, editName), () => setEditing(null)); }}>
+                <form className="flex-1 flex gap-2" onSubmit={(e) => { e.preventDefault(); run(`rename:${c.id}`, () => renameCategory(c.id, editName), () => setEditing(null)); }}>
                   <input className="input h-8 flex-1" autoFocus value={editName} onChange={(e) => setEditName(e.target.value)} />
-                  <button className="btn btn-sm btn-primary" disabled={pending}>Save</button>
+                  <button className="btn btn-sm btn-primary" disabled={pending} aria-busy={isBusy(`rename:${c.id}`)}>Save</button>
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
                 </form>
               ) : (
@@ -58,12 +59,13 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
                     aria-label={`Merge ${c.name} into`}
                     onChange={(e) => {
                       const into = e.target.value;
-                      if (into && confirm(`Move everything in "${c.name}" into "${catName(into)}" and delete "${c.name}"?`)) run(() => mergeCategory(c.id, into));
+                      if (into && confirm(`Move everything in "${c.name}" into "${catName(into)}" and delete "${c.name}"?`)) run(`merge:${c.id}`, () => mergeCategory(c.id, into));
                     }}
                   >
                     <option value="">Merge into…</option>
                     {categories.filter((x) => x.id !== c.id).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                   </select>
+                  {isBusy(`merge:${c.id}`) && <span className="spinner text-muted" aria-label="Merging" />}
                 </>
               )}
             </li>
@@ -81,6 +83,7 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
           onSubmit={(e) => {
             e.preventDefault();
             run(
+              "add-rule",
               () => createRule({
                 matchField: rule.matchField,
                 matchOp: rule.matchOp,
@@ -111,7 +114,7 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
             <option value="income">Counted as income</option>
             <option value="expense">Counted as spending</option>
           </select>
-          <button className="btn btn-sm btn-primary ml-auto" disabled={pending || rule.matchValue.trim().length < 2 || (!rule.setCategoryId && !rule.setKind)}>Add rule</button>
+          <button className="btn btn-sm btn-primary ml-auto" aria-busy={isBusy("add-rule")} disabled={pending || rule.matchValue.trim().length < 2 || (!rule.setCategoryId && !rule.setKind)}>Add rule</button>
         </form>
         <ul className="card divide-y divide-line">
           {rules.length === 0 && <li className="px-4 py-6 text-sm text-muted text-center">No rules yet.</li>}
@@ -123,7 +126,7 @@ export function CategoriesManager({ categories, rules, counts }: { categories: C
                 <span className="text-muted"> → </span>
                 {[r.set_category_id ? catName(r.set_category_id) : null, r.set_kind ? KIND_LABEL[r.set_kind] : null].filter(Boolean).join(" · ")}
               </span>
-              <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => confirm("Delete this rule?") && run(() => deleteRule(r.id))}>Delete</button>
+              <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy(`del-rule:${r.id}`)} onClick={() => confirm("Delete this rule?") && run(`del-rule:${r.id}`, () => deleteRule(r.id))}>Delete</button>
             </li>
           ))}
         </ul>

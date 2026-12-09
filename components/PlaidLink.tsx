@@ -119,7 +119,7 @@ export function PlaidLinkButton({
 
   return (
     <span className="inline-flex flex-col items-start gap-1">
-      <button className={className ?? "btn btn-primary"} onClick={start} disabled={busy || disabled}>
+      <button className={className ?? "btn btn-primary"} onClick={start} disabled={busy || disabled} aria-busy={busy}>
         {busy ? "Opening Plaid…" : label}
       </button>
       {msg && <span className={`text-xs ${msg.ok ? "text-pos" : "text-neg"}`}>{msg.message}</span>}
