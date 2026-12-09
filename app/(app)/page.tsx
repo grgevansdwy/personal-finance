@@ -2,8 +2,9 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getCategories, getItems, getSettings, txnsInRange, countToReview } from "@/lib/queries";
 import { summarize, spendingByCategory, topMerchants, monthlyTrend } from "@/lib/reports";
-import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, monthOf } from "@/lib/dates";
+import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, monthOf, shortDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
+import { detectSubscriptions } from "@/lib/subscriptions";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
 import { MerchantIcon } from "@/components/MerchantIcon";
@@ -39,13 +40,15 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const { from: rangeFrom } = monthRange(trendFrom < prevMonth ? trendFrom : prevMonth);
   const { to: rangeTo } = monthRange(maxMonth);
 
-  const [all, categories, items, toReview, openSplits] = await Promise.all([
+  const [all, categories, items, toReview, openSplits, subs] = await Promise.all([
     txnsInRange(supabase, rangeFrom, rangeTo),
     getCategories(supabase),
     getItems(supabase),
     countToReview(supabase),
     supabase.from("splits").select("amount_cents").eq("status", "open"),
+    detectSubscriptions(supabase, today),
   ]);
+  const subsMonthly = subs.reduce((a, x) => a + x.monthlyCents, 0);
 
   const cur = all.filter((t) => monthOf(t.txn_date) === month);
   const prev = hasPrev ? all.filter((t) => monthOf(t.txn_date) === prevMonth) : [];
@@ -173,6 +176,40 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             </ul>
           )}
         </div>
+      </section>
+
+      <section className="card p-4">
+        <div className="flex items-baseline justify-between mb-3">
+          <h2 className="text-base">Subscriptions</h2>
+          {subs.length > 0 && (
+            <span className="text-sm text-muted">
+              about <span className="num text-ink">{formatCents(subsMonthly)}</span>/month · <span className="num">{formatCents(subsMonthly * 12, { whole: true })}</span>/year
+            </span>
+          )}
+        </div>
+        {subs.length === 0 ? (
+          <p className="text-sm text-muted">No repeating charges found yet. Monthly ones show up after the second charge.</p>
+        ) : (
+          <ul className="grid sm:grid-cols-2 gap-x-6 divide-y divide-line sm:divide-y-0">
+            {subs.map((x) => (
+              <li key={x.key} className="sm:border-b sm:border-line">
+                <Link href={`/transactions?tab=all&q=${encodeURIComponent(x.name)}`} className="flex items-center gap-3 py-2 px-1 rounded-sm hover:bg-surface-2">
+                  <MerchantIcon name={x.name} logoUrl={x.logoUrl} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm truncate">{x.name}</span>
+                    <span className="block text-xs text-muted">
+                      {x.cadence[0].toUpperCase() + x.cadence.slice(1)} · next ~{shortDate(x.nextDate)}
+                    </span>
+                  </span>
+                  <span className="text-right">
+                    <span className="num text-sm block">{formatCents(x.amountCents)}</span>
+                    {x.cadence !== "monthly" && <span className="num text-xs text-muted block">{formatCents(x.monthlyCents)}/mo</span>}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="card p-4">
