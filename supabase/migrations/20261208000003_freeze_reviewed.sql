@@ -115,15 +115,19 @@ begin
   update transactions n
      set user_category_id = coalesce(n.user_category_id, o.user_category_id),
          user_kind        = coalesce(n.user_kind, o.user_kind),
-         notes            = coalesce(n.notes, o.notes)
+         notes            = coalesce(n.notes, o.notes),
+         user_name        = coalesce(n.user_name, o.user_name),
+         user_date        = coalesce(n.user_date, o.user_date)
     from transactions o
    where n.user_id = v_user and o.user_id = v_user
      and n.pending_transaction_id = o.plaid_transaction_id
      and n.reviewed_at is null
-     and (o.user_category_id is not null or o.user_kind is not null or o.notes is not null)
+     and (o.user_category_id is not null or o.user_kind is not null or o.notes is not null or o.user_name is not null or o.user_date is not null)
      and (n.user_category_id is distinct from coalesce(n.user_category_id, o.user_category_id)
           or n.user_kind is distinct from coalesce(n.user_kind, o.user_kind)
-          or n.notes is distinct from coalesce(n.notes, o.notes));
+          or n.notes is distinct from coalesce(n.notes, o.notes)
+          or n.user_name is distinct from coalesce(n.user_name, o.user_name)
+          or n.user_date is distinct from coalesce(n.user_date, o.user_date));
 
   update splits s
      set transaction_id = n.id

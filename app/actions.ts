@@ -36,10 +36,11 @@ async function countedToKinds(db: Awaited<ReturnType<typeof requireUser>>["supab
     const { error } = await db.from("transactions").update({ user_kind: "excluded" }).in("id", ids);
     return error?.message;
   }
-  const { data, error } = await db.from("transactions").select("id, amount_cents").in("id", ids);
+  const { data, error } = await db.from("transactions").select("id, amount_cents, user_amount_cents").in("id", ids);
   if (error) return error.message;
-  const inflow = (data ?? []).filter((t) => t.amount_cents > 0).map((t) => t.id);
-  const outflow = (data ?? []).filter((t) => t.amount_cents <= 0).map((t) => t.id);
+  const amt = (t: { amount_cents: number; user_amount_cents: number | null }) => t.user_amount_cents ?? t.amount_cents;
+  const inflow = (data ?? []).filter((t) => amt(t) > 0).map((t) => t.id);
+  const outflow = (data ?? []).filter((t) => amt(t) <= 0).map((t) => t.id);
   if (inflow.length) {
     const r = await db.from("transactions").update({ user_kind: "income" }).in("id", inflow);
     if (r.error) return r.error.message;
@@ -56,17 +57,37 @@ const BulkInput = z.object({
   counted: z.boolean().nullable().optional(),
   reviewed: z.boolean().optional(),
   notes: z.string().max(2000).nullable().optional(),
+  /** Custom display name; empty string or null resets to the bank's name. */
+  name: z.string().max(120).nullable().optional(),
+  /** Corrected date (YYYY-MM-DD); null resets to the bank's date. */
+  date: z.iso.date().nullable().optional(),
+  /** Corrected signed amount in cents (negative = money out); null resets. Single transaction only. */
+  amountCents: z.number().int().refine((n) => n !== 0 && Math.abs(n) < 1e11).nullable().optional(),
 });
 
 export async function updateTransactions(input: z.input<typeof BulkInput>): Promise<ActionResult> {
   const parsed = BulkInput.safeParse(input);
   if (!parsed.success) return fail("Invalid input");
   const { supabase } = await requireUser();
-  const { ids, categoryId, counted, reviewed, notes } = parsed.data;
+  const { ids, categoryId, counted, reviewed, notes, name, date, amountCents } = parsed.data;
+
+  if (amountCents !== undefined) {
+    if (ids.length !== 1) return fail("Edit amounts one transaction at a time");
+    const { data: t } = await supabase.from("transactions").select("amount_cents, pending").eq("id", ids[0]).maybeSingle();
+    if (!t) return fail("Transaction not found");
+    if (t.pending) return fail("Pending amounts can change at the bank. Edit it once it posts.");
+    const next = amountCents ?? t.amount_cents;
+    const { data: sp } = await supabase.from("splits").select("amount_cents").eq("transaction_id", ids[0]);
+    const owed = (sp ?? []).reduce((a, x) => a + x.amount_cents, 0);
+    if (owed > 0 && (next >= 0 || owed > Math.abs(next))) return fail("Friends owe more than that amount. Change the split first.");
+  }
 
   const patch: Record<string, unknown> = {};
   if (categoryId !== undefined) patch.user_category_id = categoryId;
   if (notes !== undefined) patch.notes = notes?.trim() ? notes.trim() : null;
+  if (date !== undefined) patch.user_date = date;
+  if (amountCents !== undefined) patch.user_amount_cents = amountCents;
+  if (name !== undefined) patch.user_name = name?.trim() ? name.trim().replace(/\s+/g, " ") : null;
   if (Object.keys(patch).length) {
     const { error } = await supabase.from("transactions").update(patch).in("id", ids);
     if (error) return fail(error.message);
@@ -281,16 +302,17 @@ export async function saveSplits(input: z.input<typeof SplitInput>): Promise<Act
   if (!parsed.success) return fail("Invalid split");
   const { supabase, user } = await requireUser();
   const { transactionId, splits, replace } = parsed.data;
-  const { data: t } = await supabase.from("transactions").select("amount_cents, pending").eq("id", transactionId).maybeSingle();
+  const { data: t } = await supabase.from("transactions").select("amount_cents, user_amount_cents, pending").eq("id", transactionId).maybeSingle();
   if (!t) return fail("Transaction not found");
   if (t.pending) return fail("Pending transactions can't be split until they post.");
-  if (t.amount_cents >= 0) return fail("Only money going out can be split");
+  const amount = t.user_amount_cents ?? t.amount_cents;
+  if (amount >= 0) return fail("Only money going out can be split");
 
   const { data: existing } = await supabase.from("splits").select("id, status, amount_cents").eq("transaction_id", transactionId);
   const keepRequested = (existing ?? []).filter((s) => s.status === "requested");
   const keptTotal = replace ? keepRequested.reduce((a, s) => a + s.amount_cents, 0) : (existing ?? []).reduce((a, s) => a + s.amount_cents, 0);
   const total = splits.reduce((a, s) => a + s.amountCents, 0) + keptTotal;
-  if (total > Math.abs(t.amount_cents)) return fail("Friends can't owe more than the transaction amount");
+  if (total > Math.abs(amount)) return fail("Friends can't owe more than the transaction amount");
 
   if (replace) {
     const openIds = (existing ?? []).filter((s) => s.status === "open").map((s) => s.id);
@@ -311,10 +333,10 @@ export async function saveSplits(input: z.input<typeof SplitInput>): Promise<Act
 export async function splitEvenlyWith(transactionId: string, personIds: string[], includeMe = true): Promise<ActionResult> {
   if (!uuid.safeParse(transactionId).success || !uuids.safeParse(personIds).success) return fail("Invalid input");
   const { supabase } = await requireUser();
-  const { data: t } = await supabase.from("transactions").select("amount_cents, pending").eq("id", transactionId).maybeSingle();
+  const { data: t } = await supabase.from("transactions").select("amount_cents, user_amount_cents, pending").eq("id", transactionId).maybeSingle();
   if (!t) return fail("Transaction not found");
   if (t.pending) return fail("Pending transactions can't be split until they post.");
-  const parts = splitEvenly(Math.abs(t.amount_cents), personIds.length + (includeMe ? 1 : 0));
+  const parts = splitEvenly(Math.abs(t.user_amount_cents ?? t.amount_cents), personIds.length + (includeMe ? 1 : 0));
   // I take the last share so any leftover cent is on friends (first shares get the remainder).
   return saveSplits({ transactionId, splits: personIds.map((personId, i) => ({ personId, amountCents: parts[i] })) });
 }

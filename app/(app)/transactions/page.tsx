@@ -54,7 +54,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
   else if (category && /^[0-9a-f-]{36}$/.test(category)) query = query.eq("category_id", category);
   if (counted === "counted") query = query.in("kind", ["income", "expense"]);
   if (counted === "not") query = query.in("kind", ["transfer", "excluded"]);
-  if (q) query = query.or(`name.ilike.%${q}%,merchant_name.ilike.%${q}%,original_description.ilike.%${q}%`);
+  if (q) query = query.or(`user_name.ilike.%${q}%,name.ilike.%${q}%,merchant_name.ilike.%${q}%,original_description.ilike.%${q}%`);
   if (cursor) query = query.or(`txn_date.lt.${cursor.d},and(txn_date.eq.${cursor.d},id.lt.${cursor.id})`);
   query = query.order("txn_date", { ascending: false }).order("id", { ascending: false }).limit(PAGE + 1);
 

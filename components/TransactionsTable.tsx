@@ -203,28 +203,18 @@ export function TransactionsTable({
                     ) : (
                       <span className={clsx("num", t.amount_cents > 0 && counted && "text-pos")}>{formatCents(t.amount_cents, { sign: true })}</span>
                     )}
+                    {(t.user_amount_cents !== null || t.user_date !== null) && (
+                      <span className="block text-xs text-muted" title={`Bank said ${formatCents(t.bank_amount_cents, { sign: true })} on ${t.bank_txn_date}`}>edited</span>
+                    )}
                   </td>
                   <td className="py-2 pr-3">
                     <CountedPill kind={t.kind} disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], counted: !counted }))} />
                   </td>
                   <td className="py-2 pr-3">
                     <div className="flex items-center gap-1 justify-end">
-                      {t.amount_cents < 0 && !t.pending && (
-                        <button className="btn btn-sm" onClick={() => setOpenId(t.id)}>
-                          {tSplits.length ? `Split · ${tSplits.length}` : "Split"}
-                        </button>
-                      )}
-                      {t.pending ? (
-                        <span className="text-xs text-muted px-2" title="The amount can still change. You can review it once it posts.">Waiting to post</span>
-                      ) : t.reviewed_at === null ? (
-                        <button className="btn btn-sm btn-primary" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], reviewed: true }))} title="Mark reviewed">
-                          Done
-                        </button>
-                      ) : (
-                        <button className="btn btn-sm btn-ghost" disabled={pending} onClick={() => run(() => updateTransactions({ ids: [t.id], reviewed: false }))} title="Send back to To review">
-                          ✓ Undo
-                        </button>
-                      )}
+                      <button className="btn btn-sm" onClick={() => setOpenId(t.id)} title={t.pending ? "Pending: you can review it once it posts" : "Edit, split or mark done"}>
+                        Edit{tSplits.length ? ` · split ${tSplits.length}` : ""}
+                      </button>
                     </div>
                   </td>
                 </tr>

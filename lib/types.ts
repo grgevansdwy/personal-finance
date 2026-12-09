@@ -12,6 +12,11 @@ export type Txn = {
   name: string;
   merchant_name: string | null;
   original_description: string | null;
+  user_name: string | null;
+  user_date: string | null;
+  bank_txn_date: string;
+  user_amount_cents: number | null;
+  bank_amount_cents: number;
   display_name: string;
   logo_url: string | null;
   pfc_primary: string | null;

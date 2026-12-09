@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Category, Person, Split, Txn } from "@/lib/types";
 
 export const TXN_COLUMNS =
-  "id, account_id, plaid_transaction_id, pending, amount_cents, txn_date, posted_date, name, merchant_name, original_description, display_name, logo_url, pfc_primary, pfc_detailed, auto_kind, auto_category_id, user_kind, user_category_id, kind, category_id, notes, reviewed_at, split_cents, my_amount_cents, account_name, account_mask, account_type, account_subtype, institution_name";
+  "id, account_id, plaid_transaction_id, pending, amount_cents, bank_amount_cents, user_amount_cents, txn_date, bank_txn_date, user_date, posted_date, name, merchant_name, original_description, user_name, display_name, logo_url, pfc_primary, pfc_detailed, auto_kind, auto_category_id, user_kind, user_category_id, kind, category_id, notes, reviewed_at, split_cents, my_amount_cents, account_name, account_mask, account_type, account_subtype, institution_name";
 
 export type Settings = { timezone: string; start_date: string };
 
@@ -115,14 +115,14 @@ export async function getTxnsByIds(db: SupabaseClient, ids: string[]): Promise<M
   // Splits may point at rows outside the visible window, so read the base table.
   const { data } = await db
     .from("transactions")
-    .select("id, name, merchant_name, txn_date, amount_cents, accounts(name, mask)")
+    .select("id, name, merchant_name, user_name, txn_date, user_date, amount_cents, user_amount_cents, accounts(name, mask)")
     .in("id", ids);
-  for (const t of (data ?? []) as unknown as { id: string; name: string; merchant_name: string | null; txn_date: string; amount_cents: number; accounts: { name: string; mask: string | null } | null }[]) {
+  for (const t of (data ?? []) as unknown as { id: string; name: string; merchant_name: string | null; user_name: string | null; txn_date: string; user_date: string | null; amount_cents: number; user_amount_cents: number | null; accounts: { name: string; mask: string | null } | null }[]) {
     map.set(t.id, {
       id: t.id,
-      display_name: t.merchant_name ?? t.name,
-      txn_date: t.txn_date,
-      amount_cents: t.amount_cents,
+      display_name: t.user_name ?? t.merchant_name ?? t.name,
+      txn_date: t.user_date ?? t.txn_date,
+      amount_cents: t.user_amount_cents ?? t.amount_cents,
       account_name: t.accounts?.name ?? "",
       account_mask: t.accounts?.mask ?? null,
     });

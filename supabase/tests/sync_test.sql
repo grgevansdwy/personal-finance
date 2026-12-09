@@ -45,7 +45,7 @@ end $$;
 
 -- user edits the pending dinner (notes/kind are fine; done + split are not)
 insert into people (id, user_id, name) values ('30000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1', 'Alex');
-update transactions set notes = 'bday', user_kind = 'expense' where plaid_transaction_id = 'p-dinner';
+update transactions set notes = 'bday', user_name = 'Birthday dinner', user_kind = 'expense' where plaid_transaction_id = 'p-dinner';
 do $$ begin
   begin
     update transactions set reviewed_at = now() where plaid_transaction_id = 'p-dinner';
@@ -56,6 +56,11 @@ do $$ begin
     insert into splits (user_id, transaction_id, person_id, amount_cents)
     select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'p-dinner';
     assert false, 'pending must not be splittable';
+  exception when check_violation then null;
+  end;
+  begin
+    update transactions set user_amount_cents = -1 where plaid_transaction_id = 'p-dinner';
+    assert false, 'pending amount must not be editable';
   exception when check_violation then null;
   end;
 end $$;
@@ -77,6 +82,7 @@ select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
 do $$ begin
   assert (select count(*) from transactions where plaid_transaction_id = 'x-dinner') = 1, 'no duplicates';
   assert (select notes from transactions where plaid_transaction_id = 'x-dinner') = 'bday', 'notes carried over';
+  assert (select user_name from transactions where plaid_transaction_id = 'x-dinner') = 'Birthday dinner', 'custom name carried over';
   assert (select user_kind from transactions where plaid_transaction_id = 'x-dinner') = 'expense', 'kind carried over';
   assert (select reviewed_at from transactions where plaid_transaction_id = 'x-dinner') is null, 'posted row lands in To review';
 end $$;
@@ -84,7 +90,7 @@ end $$;
 -- now posted: split it and mark it done
 insert into splits (user_id, transaction_id, person_id, amount_cents)
 select user_id, id, '30000000-0000-0000-0000-000000000001', 8000 from transactions where plaid_transaction_id = 'x-dinner';
-update transactions set reviewed_at = now() where plaid_transaction_id = 'x-dinner';
+update transactions set reviewed_at = now(), user_amount_cents = -15000, user_date = '2026-11-09' where plaid_transaction_id = 'x-dinner';
 -- a transfer leg reviewed before its other half shows up
 select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
   {"plaid_transaction_id":"t2-out","plaid_account_id":"acc-chk","pending":false,"amount_cents":-7000,"txn_date":"2026-11-20","posted_date":"2026-11-20","name":"MOVE","auto_kind":"expense"}
@@ -99,6 +105,7 @@ select apply_plaid_sync('10000000-0000-0000-0000-000000000001', $j$[
 do $$ begin
   assert (select amount_cents from transactions where plaid_transaction_id = 'x-dinner') = -14000, 'reviewed amount frozen';
   assert (select name from transactions where plaid_transaction_id = 'x-dinner') = 'DINNER PLACE', 'reviewed name frozen';
+  assert (select display_name from v_transactions where plaid_transaction_id = 'x-dinner') = 'Birthday dinner', 'custom name survives sync';
   assert (select removed_at from transactions where plaid_transaction_id = 'x-dinner') is null, 'reviewed not removed by Plaid';
   assert (select auto_kind from transactions where plaid_transaction_id = 't2-out') = 'expense', 'reviewed row not re-kinded by transfer detection';
   assert (select cursor from plaid_items where id = '10000000-0000-0000-0000-000000000001') = 'cursor-5', 'cursor still advances';
@@ -109,7 +116,9 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
 do $$ begin
   assert (select count(*) from v_transactions) = 5, 'view hides removed + pre-start rows';
-  assert (select my_amount_cents from v_transactions where plaid_transaction_id = 'x-dinner') = -6000, 'my share after split';
+  assert (select my_amount_cents from v_transactions where plaid_transaction_id = 'x-dinner') = -7000, 'my share uses corrected amount';
+  assert (select bank_amount_cents from v_transactions where plaid_transaction_id = 'x-dinner') = -14000, 'bank amount kept';
+  assert (select txn_date from v_transactions where plaid_transaction_id = 'x-dinner') = '2026-11-09', 'corrected date shown';
   begin
     perform access_token_enc from plaid_items;
     assert false, 'token column must not be readable';
