@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CountryCode, Products, type LinkTokenCreateRequest } from "plaid/legacy";
 import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
-import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
+import { plaid, plaidErrorCode, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/plaid/tokens";
 import { env } from "@/lib/env";
@@ -57,6 +57,17 @@ export async function POST(req: Request) {
       const res = await plaid(creds).linkTokenCreate(request);
       return Response.json({ linkToken: res.data.link_token, expiration: res.data.expiration });
     } catch (e) {
+      // A personal Plaid account that hasn't registered our redirect link: retry without it.
+      // On a computer, Plaid then opens bank sign-in (OAuth) in a pop-up instead of redirecting.
+      if (!creds.isApp && request.redirect_uri && plaidErrorCode(e) === "INVALID_FIELD" && /redirect/i.test(plaidErrorMessage(e))) {
+        console.warn("Personal Plaid account rejected redirect_uri; retrying without it");
+        try {
+          const res = await plaid(creds).linkTokenCreate({ ...request, redirect_uri: undefined });
+          return Response.json({ linkToken: res.data.link_token, expiration: res.data.expiration });
+        } catch (e2) {
+          throw new HttpError(502, "plaid_error", plaidErrorMessage(e2));
+        }
+      }
       throw new HttpError(502, "plaid_error", plaidErrorMessage(e));
     }
   } catch (e) {
