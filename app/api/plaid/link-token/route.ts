@@ -6,6 +6,8 @@ import { serviceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/plaid/tokens";
 import { env } from "@/lib/env";
 import { bankLoginsUsed, BANK_LOGIN_LIMIT } from "@/lib/plaid/limits";
+import { credsForItem, credsForUser, itemClientId } from "@/lib/plaid/credentials";
+import type { PlaidCreds } from "@/lib/plaid/client";
 
 const Body = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("create") }),
@@ -29,8 +31,12 @@ export async function POST(req: Request) {
     };
 
     let request: LinkTokenCreateRequest;
+    let creds: PlaidCreds;
     if (body.mode === "create") {
-      if (env.plaidEnv() === "production" && (await bankLoginsUsed()) >= BANK_LOGIN_LIMIT) {
+      const mine = await credsForUser(user);
+      if (!mine) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings before connecting a bank.");
+      creds = mine;
+      if (env.plaidEnv() === "production" && (await bankLoginsUsed(itemClientId(creds))) >= BANK_LOGIN_LIMIT) {
         throw new HttpError(409, "limit_reached", `All ${BANK_LOGIN_LIMIT} bank logins on this Plaid account are used. Use Reconnect on an existing bank instead.`);
       }
       request = {
@@ -42,12 +48,13 @@ export async function POST(req: Request) {
       // Ownership check through RLS, then read the token with the service client.
       const { data: owned } = await supabase.from("plaid_items").select("id").eq("id", body.itemId).maybeSingle();
       if (!owned) throw new HttpError(404, "not_found", "Connection not found");
-      const { data: item } = await serviceClient().from("plaid_items").select("access_token_enc").eq("id", body.itemId).single();
+      const { data: item } = await serviceClient().from("plaid_items").select("user_id, plaid_client_id, access_token_enc").eq("id", body.itemId).single();
+      creds = await credsForItem(item!);
       request = { ...base, access_token: decryptToken(item!.access_token_enc) };
     }
 
     try {
-      const res = await plaid().linkTokenCreate(request);
+      const res = await plaid(creds).linkTokenCreate(request);
       return Response.json({ linkToken: res.data.link_token, expiration: res.data.expiration });
     } catch (e) {
       throw new HttpError(502, "plaid_error", plaidErrorMessage(e));

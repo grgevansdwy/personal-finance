@@ -2,18 +2,23 @@ import { requireUser } from "@/lib/auth";
 import { getAccounts, getItems, getSettings } from "@/lib/queries";
 import { ConnectionsPanel } from "@/components/ConnectionsPanel";
 import { bankLoginsUsed } from "@/lib/plaid/limits";
+import { credsForUser, isAppOwner, itemClientId } from "@/lib/plaid/credentials";
+import { PlaidKeysForm } from "@/components/PlaidKeysForm";
+import { env } from "@/lib/env";
 import { StartDateForm } from "@/components/StartDateForm";
 
 export const metadata = { title: "Settings · Finance" };
 
 export default async function SettingsPage() {
-  const { supabase } = await requireUser();
-  const [items, accounts, settings, logs, usedTotal] = await Promise.all([
+  const { supabase, user } = await requireUser();
+  const creds = await credsForUser(user);
+  const [items, accounts, settings, logs, usedTotal, savedKeys] = await Promise.all([
     getItems(supabase),
     getAccounts(supabase),
     getSettings(supabase),
     supabase.from("sync_log").select("id, item_id, source, webhook_code, added, modified, removed, error, created_at").order("created_at", { ascending: false }).limit(15),
-    bankLoginsUsed(),
+    creds ? bankLoginsUsed(itemClientId(creds)) : Promise.resolve(0),
+    supabase.from("plaid_credentials").select("client_id").eq("plaid_env", env.plaidEnv()).maybeSingle(),
   ]);
   const plaidEnv = process.env.PLAID_ENV === "production" ? "production" : "sandbox";
 
@@ -21,7 +26,14 @@ export default async function SettingsPage() {
     <div className="space-y-8 max-w-4xl">
       <h1 className="text-3xl sm:text-4xl">Settings</h1>
 
-      <ConnectionsPanel items={items} accounts={accounts} plaidEnv={plaidEnv} usedTotal={usedTotal} />
+      <PlaidKeysForm
+        savedClientId={savedKeys.data?.client_id ?? null}
+        isOwner={isAppOwner(user.email)}
+        plaidEnv={plaidEnv}
+        redirectUri={env.plaidRedirectUri() ?? null}
+      />
+
+      <ConnectionsPanel items={items} accounts={accounts} plaidEnv={plaidEnv} usedTotal={usedTotal} canLink={!!creds} />
 
       <section className="space-y-2">
         <h2 className="text-base">Show transactions from</h2>

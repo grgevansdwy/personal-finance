@@ -5,6 +5,7 @@ import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
+import { credsForItem, credsForUser, itemClientId } from "@/lib/plaid/credentials";
 import { decryptToken, encryptToken } from "@/lib/plaid/tokens";
 import { syncUntilReady, upsertAccounts } from "@/lib/sync/syncItem";
 
@@ -27,10 +28,12 @@ export async function POST(req: Request) {
     const db = serviceClient();
 
     if (body.action === "create") {
+      const creds = await credsForUser(user);
+      if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings first.");
       const institution = { id: "ins_109508", name: "First Platypus Bank (Sandbox)" };
       const { data: dup } = await db.from("plaid_items").select("id").eq("user_id", user.id).eq("institution_id", institution.id).maybeSingle();
       if (dup) throw new HttpError(409, "already_linked", "The Sandbox test bank is already linked.");
-      const pt = await plaid().sandboxPublicTokenCreate({
+      const pt = await plaid(creds).sandboxPublicTokenCreate({
         institution_id: institution.id,
         initial_products: [Products.Transactions],
         options: {
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
           transactions: { days_requested: env.plaidDaysRequested() },
         },
       });
-      const ex = await plaid().itemPublicTokenExchange({ public_token: pt.data.public_token });
+      const ex = await plaid(creds).itemPublicTokenExchange({ public_token: pt.data.public_token });
       const { data: item, error } = await db
         .from("plaid_items")
         .insert({
@@ -49,11 +52,12 @@ export async function POST(req: Request) {
           institution_id: institution.id,
           institution_name: institution.name,
           access_token_enc: encryptToken(ex.data.access_token),
+          plaid_client_id: itemClientId(creds),
         })
         .select("id, user_id")
         .single();
       if (error) throw new Error(error.message);
-      const acc = await plaid().accountsGet({ access_token: ex.data.access_token });
+      const acc = await plaid(creds).accountsGet({ access_token: ex.data.access_token });
       await upsertAccounts(item, acc.data.accounts);
       // History takes a moment to prepare; keep syncing in the background after responding.
       after(() => syncUntilReady(item.id));
@@ -62,15 +66,16 @@ export async function POST(req: Request) {
 
     const { data: owned } = await supabase.from("plaid_items").select("id").eq("id", body.itemId).maybeSingle();
     if (!owned) throw new HttpError(404, "not_found", "Not found");
-    const { data: item } = await db.from("plaid_items").select("access_token_enc").eq("id", body.itemId).single();
+    const { data: item } = await db.from("plaid_items").select("user_id, plaid_client_id, access_token_enc").eq("id", body.itemId).single();
     const access_token = decryptToken(item!.access_token_enc);
+    const client = plaid(await credsForItem(item!));
 
     if (body.action === "reset_login") {
-      await plaid().sandboxItemResetLogin({ access_token });
+      await client.sandboxItemResetLogin({ access_token });
       await db.from("plaid_items").update({ status: "login_required" }).eq("id", body.itemId);
       return Response.json({ ok: true });
     }
-    await plaid().sandboxItemFireWebhook({ access_token, webhook_code: SandboxItemFireWebhookRequestWebhookCodeEnum.SyncUpdatesAvailable });
+    await client.sandboxItemFireWebhook({ access_token, webhook_code: SandboxItemFireWebhookRequestWebhookCodeEnum.SyncUpdatesAvailable });
     return Response.json({ ok: true });
   } catch (e) {
     if (e instanceof HttpError) return errorResponse(e);

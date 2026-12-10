@@ -2,6 +2,7 @@ import { after } from "next/server";
 import { verifyPlaidWebhook } from "@/lib/plaid/webhookVerify";
 import { serviceClient } from "@/lib/supabase/service";
 import { syncItem } from "@/lib/sync/syncItem";
+import { credsForItem } from "@/lib/plaid/credentials";
 
 export const maxDuration = 60;
 
@@ -9,21 +10,29 @@ type Hook = { webhook_type?: string; webhook_code?: string; item_id?: string; er
 
 export async function POST(req: Request) {
   const raw = await req.text();
+  // Read which bank login this is about (unverified) only to pick the Plaid keys that
+  // verify the signature. Nothing is acted on until verification passes.
+  let hook: Hook;
   try {
-    await verifyPlaidWebhook(raw, req.headers.get("plaid-verification"));
+    hook = JSON.parse(raw) as Hook;
+  } catch {
+    return Response.json({ error: { code: "bad_request", message: "Invalid JSON" } }, { status: 400 });
+  }
+  const db = serviceClient();
+  const { data: item } = await db
+    .from("plaid_items")
+    .select("id, user_id, plaid_client_id")
+    .eq("plaid_item_id", hook.item_id ?? "")
+    .maybeSingle();
+
+  // Unknown (e.g. deleted) bank login: nothing to do, and a 200 stops Plaid retrying.
+  if (!item) return Response.json({ ok: true, ignored: "unknown item" });
+  try {
+    await verifyPlaidWebhook(raw, req.headers.get("plaid-verification"), await credsForItem(item));
   } catch (e) {
     console.warn("Rejected webhook:", e instanceof Error ? e.message : e);
     return Response.json({ error: { code: "unauthorized", message: "Invalid signature" } }, { status: 401 });
   }
-
-  const hook = JSON.parse(raw) as Hook;
-  const db = serviceClient();
-  const { data: item } = await db
-    .from("plaid_items")
-    .select("id, user_id")
-    .eq("plaid_item_id", hook.item_id ?? "")
-    .maybeSingle();
-  if (!item) return Response.json({ ok: true, ignored: "unknown item" });
 
   const type = hook.webhook_type ?? "";
   const code = hook.webhook_code ?? "";

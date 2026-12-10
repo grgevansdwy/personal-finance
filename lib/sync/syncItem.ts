@@ -3,6 +3,7 @@ import { PersonalFinanceCategoryVersion, type Transaction, type RemovedTransacti
 import { serviceClient } from "@/lib/supabase/service";
 import { plaid, plaidErrorCode, plaidErrorMessage } from "@/lib/plaid/client";
 import { decryptToken } from "@/lib/plaid/tokens";
+import { credsForItem } from "@/lib/plaid/credentials";
 import { mapTransaction, type AccountInfo } from "@/lib/sync/mapTransaction";
 import type { Rule } from "@/lib/sync/rules";
 import { toCents } from "@/lib/money";
@@ -10,7 +11,7 @@ import { todayInTz } from "@/lib/dates";
 
 export type SyncSource = "webhook" | "cron" | "manual" | "link";
 
-type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string };
+type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null };
 
 const LOGIN_ERRORS = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "ACCESS_NOT_GRANTED", "INVALID_CREDENTIALS"]);
 
@@ -104,7 +105,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
 
   const { data: item, error: itemErr } = await db
     .from("plaid_items")
-    .select("id, user_id, access_token_enc, status")
+    .select("id, user_id, access_token_enc, status, plaid_client_id")
     .eq("id", itemId)
     .maybeSingle<ItemRow>();
   if (itemErr) throw new Error(itemErr.message);
@@ -119,9 +120,10 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
   const log = { added: 0, modified: 0, removed: 0, error: null as string | null };
   try {
     const accessToken = decryptToken(item.access_token_enc);
+    const client = plaid(await credsForItem(item));
 
     // Accounts first: transactions reference them. Also refreshes balances.
-    const acc = await plaid().accountsGet({ access_token: accessToken });
+    const acc = await client.accountsGet({ access_token: accessToken });
     await upsertAccounts(item, acc.data.accounts);
 
     const ctx = await loadContext(item.user_id, item.id);
@@ -138,7 +140,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
         added = []; modified = []; removed = []; cursor = startCursor;
         let hasMore = true;
         while (hasMore) {
-          const res = await plaid().transactionsSync({
+          const res = await client.transactionsSync({
             access_token: accessToken,
             cursor,
             count: 500,

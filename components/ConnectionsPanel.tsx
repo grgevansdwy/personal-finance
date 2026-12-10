@@ -21,7 +21,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 
-export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production"; usedTotal: number }) {
+export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production"; usedTotal: number; canLink: boolean }) {
   const router = useRouter();
   const { pending, isBusy, begin } = useBusy();
   const [syncing, setSyncing] = useState<string | null>(null);
@@ -56,12 +56,12 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal }: { ite
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> ({mine} yours; the limit is shared by everyone using this app)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> ({mine} yours; the rest are other people using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>
         <div className="flex items-start gap-2">
-          {plaidEnv === "sandbox" && (
+          {plaidEnv === "sandbox" && canLink && (
             <button
               className="btn"
               disabled={pending}
@@ -74,7 +74,11 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal }: { ite
               Add Sandbox test bank
             </button>
           )}
-          <PlaidLinkButton mode="create" label="Link a bank" disabled={plaidEnv === "production" && used >= LIMIT} />
+          {canLink ? (
+            <PlaidLinkButton mode="create" label="Link a bank" disabled={plaidEnv === "production" && used >= LIMIT} />
+          ) : (
+            <button className="btn btn-primary" disabled title="Add your Plaid keys above first">Link a bank</button>
+          )}
         </div>
       </div>
 

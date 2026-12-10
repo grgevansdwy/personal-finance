@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiUser, errorResponse, HttpError } from "@/lib/auth";
 import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
+import { credsForUser, itemClientId } from "@/lib/plaid/credentials";
 import { encryptToken } from "@/lib/plaid/tokens";
 import { syncUntilReady, upsertAccounts } from "@/lib/sync/syncItem";
 
@@ -20,6 +21,8 @@ export async function POST(req: Request) {
     if (!parsed.success) throw new HttpError(400, "bad_request", "Invalid body");
     const { publicToken, institution } = parsed.data;
     const db = serviceClient();
+    const creds = await credsForUser(user);
+    if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings before connecting a bank.");
 
     const { data: existing } = await db
       .from("plaid_items")
@@ -31,7 +34,7 @@ export async function POST(req: Request) {
     let accessToken: string;
     let plaidItemId: string;
     try {
-      const ex = await plaid().itemPublicTokenExchange({ public_token: publicToken });
+      const ex = await plaid(creds).itemPublicTokenExchange({ public_token: publicToken });
       accessToken = ex.data.access_token;
       plaidItemId = ex.data.item_id;
     } catch (e) {
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
 
     if (existing) {
       // Duplicate bank: the slot is already spent, but don't leave a second Item active.
-      await plaid().itemRemove({ access_token: accessToken }).catch(() => {});
+      await plaid(creds).itemRemove({ access_token: accessToken }).catch(() => {});
       throw new HttpError(409, "already_linked", `${institution.name} is already linked. Use Reconnect instead.`);
     }
 
@@ -52,12 +55,13 @@ export async function POST(req: Request) {
         institution_id: institution.id,
         institution_name: institution.name,
         access_token_enc: encryptToken(accessToken),
+        plaid_client_id: itemClientId(creds),
       })
       .select("id, user_id")
       .single();
     if (error) throw new Error(error.message);
 
-    const acc = await plaid().accountsGet({ access_token: accessToken });
+    const acc = await plaid(creds).accountsGet({ access_token: accessToken });
     await upsertAccounts(item, acc.data.accounts);
 
     // First sync turns on SYNC_UPDATES_AVAILABLE webhooks. Data may still be preparing; that's fine.

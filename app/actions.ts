@@ -8,7 +8,9 @@ import { splitEvenly } from "@/lib/money";
 import { serviceClient } from "@/lib/supabase/service";
 import { plaid } from "@/lib/plaid/client";
 import { decryptToken } from "@/lib/plaid/tokens";
+import { credsForItem, checkCreds, saveCreds } from "@/lib/plaid/credentials";
 import { safeTz } from "@/lib/dates";
+import { env } from "@/lib/env";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false, error: string };
 
@@ -399,8 +401,11 @@ export async function disconnectItem(itemId: string): Promise<ActionResult> {
   const { data: owned } = await supabase.from("plaid_items").select("id").eq("id", itemId).maybeSingle();
   if (!owned) return fail("Not found");
   const db = serviceClient();
-  const { data: item } = await db.from("plaid_items").select("access_token_enc").eq("id", itemId).single();
-  if (item) await plaid().itemRemove({ access_token: decryptToken(item.access_token_enc) }).catch(() => {});
+  const { data: item } = await db.from("plaid_items").select("user_id, plaid_client_id, access_token_enc").eq("id", itemId).single();
+  if (item) {
+    const creds = await credsForItem(item).catch(() => null);
+    if (creds) await plaid(creds).itemRemove({ access_token: decryptToken(item.access_token_enc) }).catch(() => {});
+  }
   await db.from("plaid_items").update({ status: "disconnected" }).eq("id", itemId);
   done();
   return ok("Disconnected. History is kept.");
@@ -456,4 +461,54 @@ export async function moveToSubscriptions(matchValues: string[]): Promise<Action
   }
   done();
   return ok(`Moved ${ids.length} transaction${ids.length === 1 ? "" : "s"} to Subscriptions`);
+}
+
+// ---------------------------------------------------------------------------
+// personal Plaid keys
+// ---------------------------------------------------------------------------
+
+const CredsInput = z.object({
+  clientId: z.string().trim().regex(/^[A-Za-z0-9]{10,64}$/, "That doesn't look like a Plaid Client ID"),
+  secret: z.string().trim().regex(/^[A-Za-z0-9]{10,64}$/, "That doesn't look like a Plaid secret"),
+});
+
+/** Save (or replace) this person's own Plaid keys after checking them with Plaid. */
+export async function savePlaidKeys(input: z.input<typeof CredsInput>): Promise<ActionResult> {
+  const parsed = CredsInput.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid keys");
+  const { supabase, user } = await requireUser();
+  const plaidEnv = env.plaidEnv();
+  const { clientId, secret } = parsed.data;
+
+  // Bank logins are tied to the Plaid account that created them, so the Client ID
+  // can't change while banks made with the old one are still connected.
+  const { data: current } = await supabase.from("plaid_credentials").select("client_id").eq("plaid_env", plaidEnv).maybeSingle();
+  if (current && current.client_id !== clientId) {
+    const { count } = await serviceClient()
+      .from("plaid_items").select("id", { count: "exact", head: true })
+      .eq("user_id", user.id).eq("plaid_client_id", current.client_id).neq("status", "disconnected");
+    if (count) return fail("Banks are connected with your current Plaid account. Disconnect them first, or keep the same Client ID and only change the secret.");
+  }
+
+  const problem = await checkCreds({ clientId, secret, env: plaidEnv, isApp: false });
+  if (problem) return fail(problem);
+  await saveCreds(user.id, clientId, secret);
+  done();
+  return ok("Plaid keys saved. You can connect your banks now.");
+}
+
+/** Remove this person's Plaid keys. Not allowed while banks made with them are connected. */
+export async function removePlaidKeys(): Promise<ActionResult> {
+  const { supabase, user } = await requireUser();
+  const plaidEnv = env.plaidEnv();
+  const { data: current } = await supabase.from("plaid_credentials").select("client_id").eq("plaid_env", plaidEnv).maybeSingle();
+  if (!current) return ok();
+  const { count } = await serviceClient()
+    .from("plaid_items").select("id", { count: "exact", head: true })
+    .eq("user_id", user.id).eq("plaid_client_id", current.client_id).neq("status", "disconnected");
+  if (count) return fail("Disconnect the banks connected with these keys first.");
+  const { error } = await serviceClient().from("plaid_credentials").delete().eq("user_id", user.id).eq("plaid_env", plaidEnv);
+  if (error) return fail(error.message);
+  done();
+  return ok("Plaid keys removed");
 }

@@ -1,25 +1,42 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { Configuration, PlaidApi, PlaidEnvironments } from "plaid/legacy";
 import { env } from "@/lib/env";
 
-let client: PlaidApi | null = null;
+export type PlaidCreds = {
+  clientId: string;
+  secret: string;
+  env: "sandbox" | "production";
+  /** True for the app's own keys (environment variables). */
+  isApp: boolean;
+};
 
-export function plaid(): PlaidApi {
-  if (!client) {
-    client = new PlaidApi(
+export function appCreds(): PlaidCreds {
+  return { clientId: env.plaidClientId(), secret: env.plaidSecret(), env: env.plaidEnv(), isApp: true };
+}
+
+const clients = new Map<string, PlaidApi>();
+
+/** A Plaid API client for the given keys. Always pass the keys of the bank login's owner. */
+export function plaid(creds: PlaidCreds): PlaidApi {
+  const cacheKey = createHash("sha256").update(`${creds.env}|${creds.clientId}|${creds.secret}`).digest("hex");
+  let c = clients.get(cacheKey);
+  if (!c) {
+    c = new PlaidApi(
       new Configuration({
-        basePath: PlaidEnvironments[env.plaidEnv()],
+        basePath: PlaidEnvironments[creds.env],
         baseOptions: {
           headers: {
-            "PLAID-CLIENT-ID": env.plaidClientId(),
-            "PLAID-SECRET": env.plaidSecret(),
+            "PLAID-CLIENT-ID": creds.clientId,
+            "PLAID-SECRET": creds.secret,
             "Plaid-Version": "2020-09-14",
           },
         },
       }),
     );
+    clients.set(cacheKey, c);
   }
-  return client;
+  return c;
 }
 
 /** Pull Plaid's error code out of an axios error, if any. */

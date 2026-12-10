@@ -111,6 +111,10 @@ do $$ begin
   assert (select cursor from plaid_items where id = '10000000-0000-0000-0000-000000000001') = 'cursor-5', 'cursor still advances';
 end $$;
 
+-- personal Plaid keys (written by the server as service role)
+insert into plaid_credentials (user_id, plaid_env, client_id, secret_enc)
+values ('00000000-0000-0000-0000-0000000000a1', 'sandbox', 'abcdef0123456789abcdef01', 'iv.ct.tag');
+
 -- RLS + view as "me"
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
@@ -122,6 +126,18 @@ do $$ begin
   begin
     perform access_token_enc from plaid_items;
     assert false, 'token column must not be readable';
+  exception when insufficient_privilege then null;
+  end;
+  assert (select client_id from plaid_credentials) = 'abcdef0123456789abcdef01', 'I can see that my keys exist';
+  begin
+    perform secret_enc from plaid_credentials;
+    assert false, 'Plaid secret must not be readable';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into plaid_credentials (user_id, plaid_env, client_id, secret_enc)
+    values ('00000000-0000-0000-0000-0000000000a1', 'production', 'abcdef0123456789abcdef02', 'x');
+    assert false, 'browser must not write Plaid keys';
   exception when insufficient_privilege then null;
   end;
   begin
@@ -138,6 +154,7 @@ do $$ begin
   assert (select count(*) from v_transactions) = 0, 'other user sees no view rows';
   assert (select count(*) from splits) = 0, 'other user sees no splits';
   assert (select count(*) from plaid_items) = 0, 'other user sees no items';
+  assert (select count(*) from plaid_credentials) = 0, 'other user sees no Plaid keys';
 end $$;
 
 reset role;
