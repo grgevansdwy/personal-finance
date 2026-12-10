@@ -14,6 +14,10 @@ export type Subscription = {
   lastDate: string;
   nextDate: string;
   count: number;
+  /** Category of the latest charge. */
+  categoryId: string | null;
+  /** Lowercased bank text of the latest charge, usable as a "contains" rule. */
+  matchValue: string;
 };
 
 const BANDS: Record<Cadence, { min: number; max: number; days: number; perMonth: number }> = {
@@ -34,6 +38,8 @@ type Row = {
   logo_url: string | null;
   user_kind: string | null;
   auto_kind: string;
+  user_category_id: string | null;
+  auto_category_id: string | null;
   splits: { amount_cents: number }[] | null;
 };
 
@@ -71,7 +77,7 @@ export async function detectSubscriptions(db: SupabaseClient, today: string): Pr
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await db
       .from("transactions")
-      .select("name, merchant_name, user_name, amount_cents, user_amount_cents, txn_date, user_date, logo_url, user_kind, auto_kind, splits(amount_cents), accounts!inner(is_hidden)")
+      .select("name, merchant_name, user_name, amount_cents, user_amount_cents, txn_date, user_date, logo_url, user_kind, auto_kind, user_category_id, auto_category_id, splits(amount_cents), accounts!inner(is_hidden)")
       .is("removed_at", null)
       .eq("pending", false)
       .eq("accounts.is_hidden", false)
@@ -83,7 +89,7 @@ export async function detectSubscriptions(db: SupabaseClient, today: string): Pr
     if (!data || data.length < 1000) break;
   }
 
-  const groups = new Map<string, { name: string; logo: string | null; charges: { day: number; date: string; cents: number }[] }>();
+  const groups = new Map<string, { name: string; logo: string | null; categoryId: string | null; matchValue: string; charges: { day: number; date: string; cents: number }[] }>();
   for (const r of rows) {
     if ((r.user_kind ?? r.auto_kind) !== "expense") continue;
     const total = r.user_amount_cents ?? r.amount_cents;
@@ -93,8 +99,10 @@ export async function detectSubscriptions(db: SupabaseClient, today: string): Pr
     const key = subscriptionKey(name);
     if (!key) continue;
     const date = r.user_date ?? r.txn_date;
-    const g = groups.get(key) ?? { name, logo: null, charges: [] };
-    g.name = name; // latest name wins (rows are oldest first)
+    const g = groups.get(key) ?? { name, logo: null, categoryId: null, matchValue: "", charges: [] };
+    g.name = name; // latest values win (rows are oldest first)
+    g.categoryId = r.user_category_id ?? r.auto_category_id;
+    g.matchValue = (r.merchant_name ?? r.name).toLowerCase().replace(/\s*[#*]?\d{3,}.*$/, "").trim();
     g.logo = r.logo_url ?? g.logo;
     g.charges.push({ day: toDays(date), date, cents: mine });
     groups.set(key, g);
@@ -135,6 +143,8 @@ export async function detectSubscriptions(db: SupabaseClient, today: string): Pr
       lastDate: last.date,
       nextDate: fromDays(next),
       count: cs.length,
+      categoryId: g.categoryId,
+      matchValue: g.matchValue,
     });
   }
   return out.sort((a, b) => b.monthlyCents - a.monthlyCents);

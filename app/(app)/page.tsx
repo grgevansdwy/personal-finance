@@ -8,6 +8,7 @@ import { detectSubscriptions } from "@/lib/subscriptions";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
 import { MerchantIcon } from "@/components/MerchantIcon";
+import { MoveToSubscriptions } from "@/components/MoveToSubscriptions";
 
 export const metadata = { title: "Dashboard · Finance" };
 
@@ -49,6 +50,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
     detectSubscriptions(supabase, today),
   ]);
   const subsMonthly = subs.reduce((a, x) => a + x.monthlyCents, 0);
+  const subsCatId = categories.find((c) => c.plaid_key === "SUBSCRIPTIONS")?.id;
+  const elsewhere = subsCatId ? subs.filter((x) => x.categoryId !== subsCatId && x.matchValue.length >= 2) : [];
 
   const cur = all.filter((t) => monthOf(t.txn_date) === month);
   const prev = hasPrev ? all.filter((t) => monthOf(t.txn_date) === prevMonth) : [];
@@ -182,8 +185,9 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         <div className="flex items-baseline justify-between mb-3">
           <h2 className="text-base">Subscriptions</h2>
           {subs.length > 0 && (
-            <span className="text-sm text-muted">
-              about <span className="num text-ink">{formatCents(subsMonthly)}</span>/month · <span className="num">{formatCents(subsMonthly * 12, { whole: true })}</span>/year
+            <span className="flex flex-wrap items-center justify-end gap-3 text-sm text-muted">
+              <span>about <span className="num text-ink">{formatCents(subsMonthly)}</span>/month · <span className="num">{formatCents(subsMonthly * 12, { whole: true })}</span>/year</span>
+              {elsewhere.length > 0 && <MoveToSubscriptions matchValues={elsewhere.map((x) => x.matchValue)} count={elsewhere.length} />}
             </span>
           )}
         </div>
@@ -199,6 +203,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
                     <span className="block text-sm truncate">{x.name}</span>
                     <span className="block text-xs text-muted">
                       {x.cadence[0].toUpperCase() + x.cadence.slice(1)} · next ~{shortDate(x.nextDate)}
+                      {subsCatId && x.categoryId !== subsCatId && <> · in {catById.get(x.categoryId ?? "")?.name ?? "Uncategorized"}</>}
                     </span>
                   </span>
                   <span className="text-right">

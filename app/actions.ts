@@ -411,3 +411,49 @@ export async function signOut() {
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
 }
+
+/**
+ * Put detected subscriptions in the Subscriptions category: one "contains" rule per
+ * merchant (so future charges land there too), then move their past transactions,
+ * reviewed ones included since the user asked for it. Hand-picked categories are kept.
+ */
+export async function moveToSubscriptions(matchValues: string[]): Promise<ActionResult> {
+  const vals = z.array(z.string().trim().toLowerCase().min(2).max(200)).min(1).max(100).safeParse(matchValues);
+  if (!vals.success) return fail("Invalid input");
+  const { supabase, user } = await requireUser();
+  const { data: cat } = await supabase.from("categories").select("id").eq("plaid_key", "SUBSCRIPTIONS").maybeSingle();
+  if (!cat) return fail("Subscriptions category not found");
+
+  const { data: existing } = await supabase.from("category_rules").select("match_value").eq("set_category_id", cat.id);
+  const have = new Set((existing ?? []).map((r) => r.match_value as string));
+  const fresh = [...new Set(vals.data)].filter((v) => !have.has(v));
+  if (fresh.length) {
+    const { error } = await supabase.from("category_rules").insert(
+      fresh.map((v) => ({ user_id: user.id, priority: 20, match_field: "any", match_op: "contains", match_value: v, set_category_id: cat.id })),
+    );
+    if (error) return fail(error.message);
+  }
+
+  const rules = vals.data.map((v) => ({ id: v, priority: 20, match_field: "any", match_op: "contains", match_value: v, set_category_id: cat.id, set_kind: null }) as Rule);
+  const ids: string[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await supabase
+      .from("transactions")
+      .select("id, name, merchant_name, original_description, auto_category_id, auto_kind")
+      .is("removed_at", null)
+      .is("user_category_id", null)
+      .range(offset, offset + 999);
+    if (error) return fail(error.message);
+    for (const t of data ?? []) {
+      if (t.auto_category_id === cat.id || t.auto_kind === "transfer" || t.auto_kind === "excluded") continue;
+      if (rules.some((r) => ruleMatches(r, t))) ids.push(t.id);
+    }
+    if (!data || data.length < 1000) break;
+  }
+  for (let i = 0; i < ids.length; i += 500) {
+    const { error } = await supabase.from("transactions").update({ auto_category_id: cat.id }).in("id", ids.slice(i, i + 500));
+    if (error) return fail(error.message);
+  }
+  done();
+  return ok(`Moved ${ids.length} transaction${ids.length === 1 ? "" : "s"} to Subscriptions`);
+}

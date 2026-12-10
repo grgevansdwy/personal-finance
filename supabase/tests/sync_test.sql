@@ -9,8 +9,8 @@ insert into auth.users (id, email, aud, role) values
   ('00000000-0000-0000-0000-0000000000b2', 'other@test.dev', 'authenticated', 'authenticated');
 
 do $$ begin
-  assert (select count(*) from categories where user_id = '00000000-0000-0000-0000-0000000000a1') = 18, 'categories seeded';
-  assert (select count(*) from category_rules where user_id = '00000000-0000-0000-0000-0000000000a1') = 7, 'investment rules seeded';
+  assert (select count(*) from categories where user_id = '00000000-0000-0000-0000-0000000000a1') = 19, 'categories seeded';
+  assert (select count(*) from category_rules where user_id = '00000000-0000-0000-0000-0000000000a1') = 7 + 38, 'investment + subscription rules seeded';
   assert (select start_date from user_settings where user_id = '00000000-0000-0000-0000-0000000000a1') = '2026-11-01', 'start date';
 end $$;
 
