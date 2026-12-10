@@ -4,7 +4,7 @@ import { getCategories, getItems, getSettings, txnsInRange, countToReview } from
 import { summarize, spendingByCategory, topMerchants, monthlyTrend } from "@/lib/reports";
 import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, monthOf, shortDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
-import { detectSubscriptions } from "@/lib/subscriptions";
+import { getSubscriptions } from "@/lib/subscriptions";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
 import { MerchantIcon } from "@/components/MerchantIcon";
@@ -41,17 +41,17 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const { from: rangeFrom } = monthRange(trendFrom < prevMonth ? trendFrom : prevMonth);
   const { to: rangeTo } = monthRange(maxMonth);
 
-  const [all, categories, items, toReview, openSplits, subs] = await Promise.all([
+  const [all, categories, items, toReview, openSplits] = await Promise.all([
     txnsInRange(supabase, rangeFrom, rangeTo),
     getCategories(supabase),
     getItems(supabase),
     countToReview(supabase),
     supabase.from("splits").select("amount_cents").eq("status", "open"),
-    detectSubscriptions(supabase, today),
   ]);
-  const subsMonthly = subs.reduce((a, x) => a + x.monthlyCents, 0);
   const subsCatId = categories.find((c) => c.plaid_key === "SUBSCRIPTIONS")?.id;
-  const elsewhere = subsCatId ? subs.filter((x) => x.categoryId !== subsCatId && x.matchValue.length >= 2) : [];
+  const { subscriptions: subs, suggestions } = await getSubscriptions(supabase, today, subsCatId);
+  const subsMonthly = subs.reduce((a, x) => a + x.monthlyCents, 0);
+  const suggestable = subsCatId ? suggestions.filter((x) => x.matchValue.length >= 2) : [];
 
   const cur = all.filter((t) => monthOf(t.txn_date) === month);
   const prev = hasPrev ? all.filter((t) => monthOf(t.txn_date) === prevMonth) : [];
@@ -187,12 +187,11 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
           {subs.length > 0 && (
             <span className="flex flex-wrap items-center justify-end gap-3 text-sm text-muted">
               <span>about <span className="num text-ink">{formatCents(subsMonthly)}</span>/month · <span className="num">{formatCents(subsMonthly * 12, { whole: true })}</span>/year</span>
-              {elsewhere.length > 0 && <MoveToSubscriptions matchValues={elsewhere.map((x) => x.matchValue)} count={elsewhere.length} />}
             </span>
           )}
         </div>
         {subs.length === 0 ? (
-          <p className="text-sm text-muted">No repeating charges found yet. Monthly ones show up after the second charge.</p>
+          <p className="text-sm text-muted">Nothing in the Subscriptions category in the last couple of months.</p>
         ) : (
           <ul className="grid sm:grid-cols-2 gap-x-6 divide-y divide-line sm:divide-y-0">
             {subs.map((x) => (
@@ -202,8 +201,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
                   <span className="flex-1 min-w-0">
                     <span className="block text-sm truncate">{x.name}</span>
                     <span className="block text-xs text-muted">
-                      {x.cadence[0].toUpperCase() + x.cadence.slice(1)} · next ~{shortDate(x.nextDate)}
-                      {subsCatId && x.categoryId !== subsCatId && <> · in {catById.get(x.categoryId ?? "")?.name ?? "Uncategorized"}</>}
+                      {x.cadenceGuessed ? "Monthly?" : x.cadence[0].toUpperCase() + x.cadence.slice(1)} · next ~{shortDate(x.nextDate)}
                     </span>
                   </span>
                   <span className="text-right">
@@ -214,6 +212,25 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
               </li>
             ))}
           </ul>
+        )}
+        {suggestable.length > 0 && (
+          <div className="mt-4 pt-3 border-t border-line">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+              <p className="text-xs text-muted">Repeats like a subscription but isn&apos;t in the Subscriptions category:</p>
+              <MoveToSubscriptions matchValues={suggestable.map((x) => x.matchValue)} count={suggestable.length} />
+            </div>
+            <ul className="text-sm">
+              {suggestable.map((x) => (
+                <li key={x.key} className="flex items-center gap-2 py-1 text-muted">
+                  <span className="flex-1 min-w-0 truncate">
+                    <Link className="link-underline text-ink" href={`/transactions?tab=all&q=${encodeURIComponent(x.name)}`}>{x.name}</Link>
+                    {" "}· {x.cadence} · in {catById.get(x.categoryId ?? "")?.name ?? "Uncategorized"}
+                  </span>
+                  <span className="num">{formatCents(x.amountCents)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 
