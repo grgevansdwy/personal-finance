@@ -14,7 +14,7 @@ export default async function OwedPage() {
   return (
     <div className="space-y-6 max-w-3xl">
       <header>
-        <h1 className="text-2xl">Owed to me</h1>
+        <h1 className="text-3xl sm:text-4xl">Owed to me</h1>
         <p className="text-sm text-muted mt-1">
           Send the Zelle request yourself, then click <b>Requested</b>. That&apos;s it. Incoming Zelle is never counted as income.
         </p>

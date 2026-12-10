@@ -89,12 +89,12 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
     <div className="space-y-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl">Transactions</h1>
+          <h1 className="text-3xl sm:text-4xl">Transactions</h1>
           <p className="text-xs text-muted mt-1">Showing from {settings.start_date}. Change it in Settings.</p>
         </div>
-        <div className="flex border-b border-line">
+        <div className="inline-flex rounded-full bg-surface border border-line p-1">
           {[{ k: "review", label: `To review (${reviewCount})` }, { k: "reviewed", label: "Reviewed" }, { k: "all", label: "All" }].map((t) => (
-            <Link key={t.k} href={tabHref(t.k)} className={`px-4 h-9 inline-flex items-center text-sm border-b-2 -mb-px ${tab === t.k ? "border-accent text-accent font-semibold" : "border-transparent text-muted hover:text-ink"}`}>
+            <Link key={t.k} href={tabHref(t.k)} className={`px-4 h-9 rounded-full inline-flex items-center text-sm transition-colors ${tab === t.k ? "bg-accent text-accent-ink font-medium" : "text-muted hover:text-ink"}`}>
               {t.label}
             </Link>
           ))}

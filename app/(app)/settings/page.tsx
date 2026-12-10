@@ -17,7 +17,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8 max-w-4xl">
-      <h1 className="text-2xl">Settings</h1>
+      <h1 className="text-3xl sm:text-4xl">Settings</h1>
 
       <ConnectionsPanel items={items} accounts={accounts} plaidEnv={plaidEnv} />
 

@@ -121,11 +121,11 @@ export function TransactionsTable({
         </div>
       ) : null}
 
-      <div className="card overflow-x-auto">
+      <div className="card overflow-x-auto p-2">
         <table className="w-full text-sm">
           <thead>
-            <tr className="label text-left border-b border-line">
-              <th className="w-10 px-3 py-2">
+            <tr className="text-left text-muted text-[13px] [&>th]:bg-surface-2 [&>th:first-child]:rounded-l-2xl [&>th:last-child]:rounded-r-2xl">
+              <th className="w-10 px-3 py-3">
                 <input
                   type="checkbox"
                   aria-label="Select all"
@@ -133,13 +133,13 @@ export function TransactionsTable({
                   onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.id)))}
                 />
               </th>
-              <th className="py-2 pr-3 font-semibold w-20">Date</th>
-              <th className="py-2 pr-3 font-semibold">Merchant</th>
-              <th className="py-2 pr-3 font-semibold">Account</th>
-              <th className="py-2 pr-3 font-semibold">Category</th>
-              <th className="py-2 pr-3 font-semibold text-right">Amount</th>
-              <th className="py-2 pr-3 font-semibold">Counted</th>
-              <th className="py-2 pr-3 font-semibold w-32"></th>
+              <th className="py-3 pr-3 font-medium w-20">Date</th>
+              <th className="py-3 pr-3 font-medium">Merchant</th>
+              <th className="py-3 pr-3 font-medium">Account</th>
+              <th className="py-3 pr-3 font-medium">Category</th>
+              <th className="py-3 pr-3 font-medium text-right">Amount</th>
+              <th className="py-3 pr-3 font-medium">Counted</th>
+              <th className="py-3 pr-3 font-medium w-32"></th>
             </tr>
           </thead>
           <tbody>
@@ -157,8 +157,8 @@ export function TransactionsTable({
                 <tr
                   key={t.id}
                   className={clsx(
-                    "border-b border-line last:border-0 transition-colors",
-                    selected.has(t.id) ? "bg-accent-soft/60" : "hover:bg-surface-2/60",
+                    "border-b border-line last:border-0 transition-colors [&>td]:py-3",
+                    selected.has(t.id) ? "bg-brand-soft/60" : "hover:bg-surface-2/60",
                     !counted && "text-muted",
                   )}
                 >

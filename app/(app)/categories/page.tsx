@@ -18,7 +18,7 @@ export default async function CategoriesPage() {
   ]);
   return (
     <div className="space-y-8 max-w-4xl">
-      <h1 className="text-2xl">Categories & rules</h1>
+      <h1 className="text-3xl sm:text-4xl">Categories & rules</h1>
       <CategoriesManager categories={categories} rules={rules} counts={counts} />
     </div>
   );

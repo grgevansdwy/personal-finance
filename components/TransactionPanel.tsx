@@ -157,8 +157,8 @@ export function TransactionPanel({
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label="Transaction details">
-      <button className="absolute inset-0 bg-black/25" aria-label="Close" onClick={onClose} />
-      <aside className="relative w-full max-w-md h-full overflow-y-auto bg-surface border-l border-line shadow-xl p-5 space-y-5">
+      <button className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" aria-label="Close" onClick={onClose} />
+      <aside className="relative w-full max-w-md sm:m-3 h-full sm:h-[calc(100%-1.5rem)] overflow-y-auto bg-surface sm:rounded-3xl border border-line shadow-2xl p-6 space-y-6">
         <div className="flex items-start gap-3">
           <MerchantIcon name={txn.display_name} logoUrl={txn.logo_url} size={40} />
           <div className="flex-1 min-w-0">
@@ -389,7 +389,7 @@ export function TransactionPanel({
           </section>
         )}
 
-        <div className="pt-2 border-t border-line flex justify-end">
+        <div className="pt-4 border-t border-line flex justify-end">
           {txn.pending ? (
             <button className="btn" disabled title="You can review it once it posts">Waiting to post</button>
           ) : txn.reviewed_at === null ? (
