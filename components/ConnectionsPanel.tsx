@@ -9,6 +9,8 @@ import { PlaidLinkButton } from "@/components/PlaidLink";
 import { disconnectItem, setAccountHidden } from "@/app/actions";
 import { useToast } from "@/components/useToast";
 
+const LIMIT = 10; // keep in sync with BANK_LOGIN_LIMIT in lib/plaid/limits.ts
+
 const STATUS: Record<string, { label: string; cls: string }> = {
   active: { label: "Connected", cls: "badge-accent" },
   login_required: { label: "Sign in again", cls: "badge-warn" },
@@ -18,14 +20,14 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   disconnected: { label: "Disconnected", cls: "" },
 };
 
-const LIMIT = 10;
 
-export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production" }) {
+export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production"; usedTotal: number }) {
   const router = useRouter();
   const { pending, isBusy, begin } = useBusy();
   const [syncing, setSyncing] = useState<string | null>(null);
   const { toast, Toast } = useToast();
-  const used = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
+  const used = usedTotal;
+  const mine = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
 
   async function post(url: string, body?: unknown) {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -54,7 +56,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv }: { items: ItemRow
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> ({mine} yours; the limit is shared by everyone using this app)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>

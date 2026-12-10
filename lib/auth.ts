@@ -14,7 +14,7 @@ export async function requireUser() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   const user = data.user;
-  if (!user || user.email?.toLowerCase() !== env.allowedEmail()) redirect("/login");
+  if (!user || !env.allowedEmails().includes(user.email?.toLowerCase() ?? "")) redirect("/login");
   return { supabase, user };
 }
 
@@ -23,7 +23,7 @@ export async function requireApiUser() {
   const supabase = await createClient();
   const { data } = await supabase.auth.getUser();
   const user = data.user;
-  if (!user || user.email?.toLowerCase() !== env.allowedEmail()) {
+  if (!user || !env.allowedEmails().includes(user.email?.toLowerCase() ?? "")) {
     throw new HttpError(401, "unauthorized", "Sign in first.");
   }
   return { supabase, user };

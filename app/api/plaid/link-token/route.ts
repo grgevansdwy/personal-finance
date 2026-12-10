@@ -5,6 +5,7 @@ import { plaid, plaidErrorMessage } from "@/lib/plaid/client";
 import { serviceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/plaid/tokens";
 import { env } from "@/lib/env";
+import { bankLoginsUsed, BANK_LOGIN_LIMIT } from "@/lib/plaid/limits";
 
 const Body = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("create") }),
@@ -29,6 +30,9 @@ export async function POST(req: Request) {
 
     let request: LinkTokenCreateRequest;
     if (body.mode === "create") {
+      if (env.plaidEnv() === "production" && (await bankLoginsUsed()) >= BANK_LOGIN_LIMIT) {
+        throw new HttpError(409, "limit_reached", `All ${BANK_LOGIN_LIMIT} bank logins on this Plaid account are used. Use Reconnect on an existing bank instead.`);
+      }
       request = {
         ...base,
         products: [Products.Transactions],

@@ -6,11 +6,16 @@ function req(name: string): string {
   return v;
 }
 
+export function parseAllowedEmails(v: string | undefined): string[] {
+  return (v ?? "").split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
+}
+
 export const env = {
   supabaseUrl: () => req("NEXT_PUBLIC_SUPABASE_URL"),
   supabaseAnonKey: () => req("NEXT_PUBLIC_SUPABASE_ANON_KEY"),
   supabaseServiceKey: () => req("SUPABASE_SERVICE_ROLE_KEY"),
-  allowedEmail: () => req("ALLOWED_EMAIL").trim().toLowerCase(),
+  /** ALLOWED_EMAIL may list several addresses separated by commas. */
+  allowedEmails: () => parseAllowedEmails(req("ALLOWED_EMAIL")),
   plaidClientId: () => req("PLAID_CLIENT_ID"),
   plaidSecret: () => req("PLAID_SECRET"),
   plaidEnv: (): "sandbox" | "production" => {

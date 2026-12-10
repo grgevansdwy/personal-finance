@@ -24,9 +24,9 @@ export async function proxy(request: NextRequest) {
   const user = data.user;
   const path = request.nextUrl.pathname;
   const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p));
-  const allowed = (process.env.ALLOWED_EMAIL ?? "").trim().toLowerCase();
+  const allowed = (process.env.ALLOWED_EMAIL ?? "").split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 
-  if (user && user.email?.toLowerCase() !== allowed) {
+  if (user && !allowed.includes(user.email?.toLowerCase() ?? "")) {
     await supabase.auth.signOut();
     const url = request.nextUrl.clone();
     url.pathname = "/login";
