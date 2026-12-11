@@ -12,7 +12,7 @@ export const BANK_LOGIN_LIMIT = 10;
 export async function bankLoginsUsed(plaidClientId: string | null): Promise<number> {
   let q = serviceClient()
     .from("plaid_item_log")
-    .select("id", { count: "exact", head: true })
+    .select("plaid_item_id", { count: "exact", head: true })
     .not("institution_id", "like", "ins_109508%");
   q = plaidClientId ? q.eq("plaid_client_id", plaidClientId) : q.is("plaid_client_id", null);
   const { count, error } = await q;

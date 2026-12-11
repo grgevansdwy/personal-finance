@@ -57,7 +57,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{countKnown ? used : "—"} / {LIMIT}</b>{countKnown && used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              ? <>Bank logins used: <b className="num">{countKnown ? used : "—"} / {LIMIT}</b>{countKnown && used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back. Reconnect and Refresh never use one.</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>
@@ -111,7 +111,8 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
               )}
               {item.status !== "disconnected" && item.status !== "revoked" && (
                 <div className="flex flex-wrap gap-2">
-                  {(needsLogin || needsCardConsent) && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
+                  {/* Always available; never uses a bank login. Highlighted when the bank needs it. */}
+                  <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" className={needsLogin || needsCardConsent ? "btn btn-primary btn-sm" : "btn btn-sm"} />
                   <button className="btn btn-sm" disabled={syncing === item.id} aria-busy={syncing === item.id} onClick={() => refresh(item.id)}>{syncing === item.id ? "Syncing…" : "Refresh now"}</button>
                   {plaidEnv === "sandbox" && (
                     <>
