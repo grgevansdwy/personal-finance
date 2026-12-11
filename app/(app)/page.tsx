@@ -151,24 +151,25 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
 
       <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
         <NetWorthCard netWorthCents={worth.netWorthCents} assetsCents={worth.assetsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />
-        <div className="grid gap-4 content-start">
-        <Link href="/transactions?tab=review" className="card p-5 flex items-center justify-between transition-transform hover:-translate-y-0.5">
+        {/* Phone: stacked. iPad: side by side under net worth. Desktop: two equal halves beside it. */}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
+        <Link href="/transactions?tab=review" className="card p-5 h-full flex items-center justify-between gap-3 transition-transform hover:-translate-y-0.5">
           <div>
             <p className="label">To review</p>
             <p className="text-sm mt-1">{toReview === 0 ? "All caught up" : `${toReview} transaction${toReview === 1 ? "" : "s"} waiting`}</p>
           </div>
-          <span className="flex items-center gap-3">
-            <span className="num text-3xl font-semibold">{toReview}</span>
+          <span className="flex items-center gap-3 shrink-0">
+            <span className="num text-2xl sm:text-3xl font-semibold">{toReview}</span>
             <span className="size-10 rounded-full bg-accent text-accent-ink flex items-center justify-center" aria-hidden>→</span>
           </span>
         </Link>
-        <Link href="/owed" className="card p-5 flex items-center justify-between transition-transform hover:-translate-y-0.5">
+        <Link href="/owed" className="card p-5 h-full flex items-center justify-between gap-3 transition-transform hover:-translate-y-0.5">
           <div>
             <p className="label">Owed to me · not requested yet</p>
             <p className="text-sm mt-1">{owedCount === 0 ? "Nothing to request" : `${owedCount} split${owedCount === 1 ? "" : "s"}`}</p>
           </div>
-          <span className="flex items-center gap-3">
-            <span className="num text-3xl font-semibold">{formatCents(owedCents, { whole: owedCents >= 100_000 })}</span>
+          <span className="flex items-center gap-3 shrink-0">
+            <span className="num text-2xl sm:text-3xl font-semibold whitespace-nowrap">{formatCents(owedCents, { whole: owedCents >= 100_000 })}</span>
             <span className="size-10 rounded-full bg-accent text-accent-ink flex items-center justify-center" aria-hidden>→</span>
           </span>
         </Link>
