@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { AccountRow, ItemRow } from "@/lib/queries";
 import { formatCents } from "@/lib/money";
 import { PlaidLinkButton } from "@/components/PlaidLink";
-import { disconnectItem, setAccountHidden } from "@/app/actions";
+import { setAccountHidden } from "@/app/actions";
 import { useToast } from "@/components/useToast";
 
 const LIMIT = 10; // keep in sync with BANK_LOGIN_LIMIT in lib/plaid/limits.ts
@@ -119,18 +119,6 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
                       <button className="btn btn-sm btn-ghost" disabled={pending} aria-busy={isBusy(`reset:${item.id}`)} onClick={() => begin(`reset:${item.id}`, async () => { try { await post("/api/plaid/sandbox", { action: "reset_login", itemId: item.id }); toast("Simulated: bank needs sign-in"); } catch (e) { toast(e instanceof Error ? e.message : "Failed", "error"); } router.refresh(); })}>Simulate sign-in needed</button>
                     </>
                   )}
-                  <button
-                    className="btn btn-sm btn-ghost text-neg"
-                    disabled={pending}
-                    aria-busy={isBusy(`disc:${item.id}`)}
-                    onClick={() => {
-                      if (confirm(`Disconnect ${item.institution_name}?\n\nThis permanently ends the connection. History is kept, but new transactions stop, and getting it back means linking again, which uses another of your ${LIMIT} bank logins.\n\nIf the bank only needs you to sign in again, use Reconnect instead.`)) {
-                        begin(`disc:${item.id}`, async () => { const r = await disconnectItem(item.id); toast(r.ok ? r.message ?? "Disconnected" : r.error, r.ok ? "info" : "error"); });
-                      }
-                    }}
-                  >
-                    Disconnect
-                  </button>
                 </div>
               )}
             </div>
