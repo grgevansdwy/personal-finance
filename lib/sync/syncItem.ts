@@ -12,7 +12,7 @@ import { todayInTz } from "@/lib/dates";
 
 export type SyncSource = "webhook" | "cron" | "manual" | "link";
 
-type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null; liabilities_status: string | null; liabilities_checked_at: string | null };
+type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null; liabilities_status: string | null; liabilities_checked_at: string | null; relinked_at: string | null };
 
 const LOGIN_ERRORS = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "ACCESS_NOT_GRANTED", "INVALID_CREDENTIALS"]);
 
@@ -106,7 +106,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
 
   const { data: item, error: itemErr } = await db
     .from("plaid_items")
-    .select("id, user_id, access_token_enc, status, plaid_client_id, liabilities_status, liabilities_checked_at")
+    .select("id, user_id, access_token_enc, status, plaid_client_id, liabilities_status, liabilities_checked_at, relinked_at")
     .eq("id", itemId)
     .maybeSingle<ItemRow>();
   if (itemErr) throw new Error(itemErr.message);
@@ -170,6 +170,12 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
     }
 
     const upserts = [...added, ...modified].map((t) => mapTransaction(t as never, ctx));
+    // A re-linked bank sends its history again under new ids: pair those with the rows we
+    // already have (keeping edits, reviews and splits) before inserting anything.
+    if (item.relinked_at && Date.now() - Date.parse(item.relinked_at) < 30 * 86_400_000 && upserts.length) {
+      const { error: adoptErr } = await db.rpc("relink_adopt_transactions", { p_item: item.id, p_new: upserts });
+      if (adoptErr) throw new Error(`relink_adopt_transactions: ${adoptErr.message}`);
+    }
     const { error: applyErr } = await db.rpc("apply_plaid_sync", {
       p_item: item.id,
       p_upserts: upserts,

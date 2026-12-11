@@ -8,6 +8,7 @@ import { serviceClient } from "@/lib/supabase/service";
 import { credsForItem, credsForUser, itemClientId } from "@/lib/plaid/credentials";
 import { decryptToken, encryptToken } from "@/lib/plaid/tokens";
 import { syncUntilReady, upsertAccounts } from "@/lib/sync/syncItem";
+import { logPlaidItem } from "@/lib/plaid/limits";
 
 export const maxDuration = 180; // room for the background sync after linking
 
@@ -44,6 +45,7 @@ export async function POST(req: Request) {
         },
       });
       const ex = await plaid(creds).itemPublicTokenExchange({ public_token: pt.data.public_token });
+      await logPlaidItem({ plaid_item_id: ex.data.item_id, user_id: user.id, plaid_client_id: itemClientId(creds), institution_id: institution.id });
       const { data: item, error } = await db
         .from("plaid_items")
         .insert({

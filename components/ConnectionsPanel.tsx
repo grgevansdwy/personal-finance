@@ -56,7 +56,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> ({mine} yours; the rest are other people using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>
@@ -102,6 +102,12 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
                 {needsCardConsent && <p className="text-xs text-brand mt-0.5">Reconnect to show card due dates and statements</p>}
                 {hasCards && item.liabilities_status === "not_enabled" && <p className="text-xs text-muted mt-0.5">Card due dates need Liabilities turned on in your Plaid dashboard</p>}
               </div>
+              {(item.status === "disconnected" || item.status === "revoked") && canLink && (
+                <div className="flex flex-col items-end gap-1">
+                  <PlaidLinkButton mode="create" label={`Link ${item.institution_name} again`} disabled={plaidEnv === "production" && used >= LIMIT} />
+                  <span className="text-[11px] text-muted">Pick {item.institution_name} in Plaid. Keeps your history · uses 1 bank login</span>
+                </div>
+              )}
               {item.status !== "disconnected" && item.status !== "revoked" && (
                 <div className="flex flex-wrap gap-2">
                   {(needsLogin || needsCardConsent) && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
@@ -117,7 +123,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
                     disabled={pending}
                     aria-busy={isBusy(`disc:${item.id}`)}
                     onClick={() => {
-                      if (confirm(`Disconnect ${item.institution_name}? History is kept, but new transactions stop. This does NOT give back a bank login slot.`)) {
+                      if (confirm(`Disconnect ${item.institution_name}?\n\nThis permanently ends the connection. History is kept, but new transactions stop, and getting it back means linking again, which uses another of your ${LIMIT} bank logins.\n\nIf the bank only needs you to sign in again, use Reconnect instead.`)) {
                         begin(`disc:${item.id}`, async () => { const r = await disconnectItem(item.id); toast(r.ok ? r.message ?? "Disconnected" : r.error, r.ok ? "info" : "error"); });
                       }
                     }}
