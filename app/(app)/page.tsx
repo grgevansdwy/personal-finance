@@ -97,7 +97,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       <div className="max-w-xl">
         <h1 className="text-2xl mb-2">Welcome</h1>
         <p className="text-muted mb-6">Link your first bank to start seeing income and spending.</p>
-        <Link href="/settings" className="btn btn-primary">Link a bank</Link>
+        <Link href="/connections" className="btn btn-primary">Link a bank</Link>
       </div>
     );
   }

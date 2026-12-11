@@ -169,12 +169,12 @@ export function CreditCardsPanel({ cards, today, needsReconnect, notEnabled }: {
       {needsReconnect.length > 0 && (
         <p className="text-xs text-muted mt-3 rounded-2xl bg-bg px-3 py-2">
           To show due dates and statements for <b className="text-ink">{needsReconnect.join(", ")}</b>, press <b className="text-ink">Reconnect</b> on it in{" "}
-          <Link href="/settings" className="link-underline text-ink">Settings</Link>. It takes a minute and doesn&apos;t use another bank login.
+          <Link href="/connections" className="link-underline text-ink">Connections</Link>. It takes a minute and doesn&apos;t use another bank login.
         </p>
       )}
       {notEnabled && (
         <p className="text-xs text-muted mt-3 rounded-2xl bg-bg px-3 py-2">
-          Due dates aren&apos;t available yet: your Plaid account doesn&apos;t have <b className="text-ink">Liabilities</b> turned on. Request it in Plaid&apos;s dashboard (Production access), then press Reconnect on the bank in Settings.
+          Due dates aren&apos;t available yet: your Plaid account doesn&apos;t have <b className="text-ink">Liabilities</b> turned on. Request it in Plaid&apos;s dashboard (Production access), then press Reconnect on the bank in Connections.
         </p>
       )}
       <p className="text-[11px] text-muted mt-2">Due dates and statements come from your bank. Banks don&apos;t share autopay settings, so pick yours above.</p>

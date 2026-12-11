@@ -38,7 +38,7 @@ export async function credsForItem(item: { user_id: string; plaid_client_id: str
   if (!item.plaid_client_id) return appCreds();
   const own = await storedCreds(item.user_id);
   if (!own || own.clientId !== item.plaid_client_id) {
-    throw new Error("The Plaid keys that connected this bank were removed or changed. Add them again in Settings.");
+    throw new Error("The Plaid keys that connected this bank were removed or changed. Add them again in Connections.");
   }
   return own;
 }

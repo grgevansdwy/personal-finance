@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     let creds: PlaidCreds;
     if (body.mode === "create") {
       const mine = await credsForUser(user);
-      if (!mine) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings before connecting a bank.");
+      if (!mine) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Connections before connecting a bank.");
       creds = mine;
       if (env.plaidEnv() === "production" && (await bankLoginsUsed(itemClientId(creds))) >= BANK_LOGIN_LIMIT) {
         throw new HttpError(409, "limit_reached", `All ${BANK_LOGIN_LIMIT} bank logins on this Plaid account are used. Use Reconnect on an existing bank instead.`);

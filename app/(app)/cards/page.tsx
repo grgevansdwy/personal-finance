@@ -31,7 +31,7 @@ export default async function CardsPage() {
         <CreditCardsPanel cards={cards} today={today} needsReconnect={needsReconnect} notEnabled={notEnabled} />
       ) : (
         <div className="card p-6 text-sm text-muted">
-          No credit cards connected yet. Link the bank that issues your card in <Link href="/settings" className="link-underline text-ink">Settings</Link>.
+          No credit cards connected yet. Link the bank that issues your card in <Link href="/connections" className="link-underline text-ink">Connections</Link>.
         </div>
       )}
     </div>

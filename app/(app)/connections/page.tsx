@@ -7,9 +7,9 @@ import { PlaidKeysForm } from "@/components/PlaidKeysForm";
 import { env } from "@/lib/env";
 import { StartDateForm } from "@/components/StartDateForm";
 
-export const metadata = { title: "Settings · Finance" };
+export const metadata = { title: "Connections · Finance" };
 
-export default async function SettingsPage() {
+export default async function ConnectionsPage() {
   const { supabase, user } = await requireUser();
   const creds = await credsForUser(user);
   const [items, accounts, settings, logs, usedTotal, savedKeys] = await Promise.all([
@@ -17,7 +17,7 @@ export default async function SettingsPage() {
     getAccounts(supabase),
     getSettings(supabase),
     supabase.from("sync_log").select("id, item_id, source, webhook_code, added, modified, removed, error, created_at").order("created_at", { ascending: false }).limit(15),
-    // A counting hiccup shouldn't take down Settings; the link route still enforces the limit.
+    // A counting hiccup shouldn't take down this page; the link route still enforces the limit.
     creds ? bankLoginsUsed(itemClientId(creds)).catch((e) => { console.warn("bankLoginsUsed:", e); return null; }) : Promise.resolve(0),
     supabase.from("plaid_credentials").select("client_id").eq("plaid_env", env.plaidEnv()).maybeSingle(),
   ]);
@@ -25,7 +25,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-8 max-w-4xl">
-      <h1 className="text-3xl sm:text-4xl">Settings</h1>
+      <h1 className="text-3xl sm:text-4xl">Connections</h1>
 
       <PlaidKeysForm
         savedClientId={savedKeys.data?.client_id ?? null}

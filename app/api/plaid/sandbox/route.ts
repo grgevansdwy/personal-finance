@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
     if (body.action === "create") {
       const creds = await credsForUser(user);
-      if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings first.");
+      if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Connections first.");
       const institution = { id: "ins_109508", name: "First Platypus Bank (Sandbox)" };
       const { data: dup } = await db.from("plaid_items").select("id").eq("user_id", user.id).eq("institution_id", institution.id).maybeSingle();
       if (dup) throw new HttpError(409, "already_linked", "The Sandbox test bank is already linked.");

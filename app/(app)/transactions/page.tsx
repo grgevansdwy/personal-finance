@@ -90,7 +90,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl sm:text-4xl">Transactions</h1>
-          <p className="text-xs text-muted mt-1">Showing from {settings.start_date}. Change it in Settings.</p>
+          <p className="text-xs text-muted mt-1">Showing from {settings.start_date}. Change it in Connections.</p>
         </div>
         <div className="inline-flex rounded-full bg-surface border border-line p-1">
           {[{ k: "review", label: `To review (${reviewCount})` }, { k: "reviewed", label: "Reviewed" }, { k: "all", label: "All" }].map((t) => (

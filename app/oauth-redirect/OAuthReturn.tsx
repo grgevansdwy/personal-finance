@@ -25,7 +25,7 @@ export function OAuthReturn() {
   const onDone = useCallback(
     (r: { ok: boolean; message: string }) => {
       setResult(r);
-      if (r.ok) setTimeout(() => router.replace("/settings"), 1500);
+      if (r.ok) setTimeout(() => router.replace("/connections"), 1500);
     },
     [router],
   );
@@ -34,14 +34,14 @@ export function OAuthReturn() {
     return (
       <div className="text-center space-y-3">
         <p>This bank connection session expired. Please start again.</p>
-        <Link className="btn btn-primary" href="/settings">Back to Settings</Link>
+        <Link className="btn btn-primary" href="/connections">Back to Connections</Link>
       </div>
     );
   }
   return (
     <div className="text-center space-y-3">
       <p className="text-muted">{result ? result.message || "Closed." : "Finishing your bank connection…"}</p>
-      {result && <Link className="btn" href="/settings">Back to Settings</Link>}
+      {result && <Link className="btn" href="/connections">Back to Connections</Link>}
       {state && uri && !result && <LinkLauncher state={state} receivedRedirectUri={uri} onDone={onDone} />}
     </div>
   );

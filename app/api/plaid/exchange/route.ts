@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const { publicToken, institution } = parsed.data;
     const db = serviceClient();
     const creds = await credsForUser(user);
-    if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Settings before connecting a bank.");
+    if (!creds) throw new HttpError(409, "needs_plaid_keys", "Add your own Plaid keys in Connections before connecting a bank.");
 
     const { data: existing } = await db
       .from("plaid_items")
