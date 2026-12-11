@@ -28,7 +28,6 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
   const { toast, Toast } = useToast();
   const used = usedTotal ?? 0;
   const countKnown = usedTotal != null;
-  const mine = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
 
   async function post(url: string, body?: unknown) {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -57,7 +56,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{countKnown ? used : "—"} / {LIMIT}</b>{countKnown && used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back. Reconnect and Refresh never use one.</>
+              ? <><b className="num">{countKnown ? Math.max(LIMIT - used, 0) : "—"}</b> of {LIMIT} bank logins left</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>
