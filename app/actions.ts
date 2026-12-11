@@ -11,6 +11,7 @@ import { decryptToken } from "@/lib/plaid/tokens";
 import { credsForItem, checkCreds, saveCreds } from "@/lib/plaid/credentials";
 import { safeTz } from "@/lib/dates";
 import { env } from "@/lib/env";
+import { AUTOPAY_MODES, type AutopayMode } from "@/lib/networth";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false, error: string };
 
@@ -390,6 +391,32 @@ export async function setAccountHidden(accountId: string, hidden: boolean): Prom
   const { supabase } = await requireUser();
   const { error } = await supabase.from("accounts").update({ is_hidden: hidden }).eq("id", accountId);
   if (error) return fail(error.message);
+  done();
+  return ok();
+}
+
+const AutopayInput = z
+  .object({
+    accountId: uuid,
+    mode: z.enum(AUTOPAY_MODES as [AutopayMode, ...AutopayMode[]]),
+    fixedCents: z.number().int().positive().max(100_000_000).nullable(),
+  })
+  .refine((v) => v.mode !== "fixed" || v.fixedCents != null, { message: "Enter the fixed amount" });
+
+/** Record how a credit card's autopay is set up (banks don't share this). */
+export async function setAutopay(input: z.input<typeof AutopayInput>): Promise<ActionResult> {
+  const parsed = AutopayInput.safeParse(input);
+  if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Invalid input");
+  const { accountId, mode, fixedCents } = parsed.data;
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("accounts")
+    .update({ autopay: mode, autopay_fixed_cents: mode === "fixed" ? fixedCents : null })
+    .eq("id", accountId)
+    .eq("type", "credit")
+    .select("id");
+  if (error) return fail(error.message);
+  if (!data?.length) return fail("Card not found");
   done();
   return ok();
 }

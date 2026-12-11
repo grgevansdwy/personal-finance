@@ -88,6 +88,8 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
         const st = STATUS[item.status] ?? STATUS.error;
         const accts = accounts.filter((a) => a.item_id === item.id);
         const needsLogin = item.status === "login_required" || item.status === "expiring" || item.status === "error";
+        const hasCards = accts.some((a) => a.type === "credit");
+        const needsCardConsent = hasCards && !needsLogin && item.liabilities_status === "needs_consent";
         return (
           <div key={item.id} className="card">
             <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-line">
@@ -97,10 +99,12 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
                   {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at).toLocaleString()}` : "Not synced yet"}
                   {item.last_error && item.status !== "active" ? ` · ${item.last_error}` : ""}
                 </p>
+                {needsCardConsent && <p className="text-xs text-brand mt-0.5">Reconnect to show card due dates and statements</p>}
+                {hasCards && item.liabilities_status === "not_enabled" && <p className="text-xs text-muted mt-0.5">Card due dates need Liabilities turned on in your Plaid dashboard</p>}
               </div>
               {item.status !== "disconnected" && item.status !== "revoked" && (
                 <div className="flex flex-wrap gap-2">
-                  {needsLogin && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
+                  {(needsLogin || needsCardConsent) && <PlaidLinkButton mode="update" itemId={item.id} label="Reconnect" />}
                   <button className="btn btn-sm" disabled={syncing === item.id} aria-busy={syncing === item.id} onClick={() => refresh(item.id)}>{syncing === item.id ? "Syncing…" : "Refresh now"}</button>
                   {plaidEnv === "sandbox" && (
                     <>

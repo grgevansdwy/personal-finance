@@ -128,6 +128,24 @@ do $$ begin
     assert false, 'token column must not be readable';
   exception when insufficient_privilege then null;
   end;
+  -- credit cards: browser reads card details but can't write them; can set autopay only
+  begin
+    insert into credit_card_details (account_id, user_id) select id, user_id from accounts limit 1;
+    assert false, 'browser must not write card details';
+  exception when insufficient_privilege then null;
+  end;
+  update accounts set autopay = 'statement' where id = (select id from accounts limit 1);
+  assert (select count(*) from accounts where autopay = 'statement') = 1, 'autopay can be set';
+  begin
+    update accounts set autopay = 'fixed', autopay_fixed_cents = null where id = (select id from accounts limit 1);
+    assert false, 'fixed autopay needs an amount';
+  exception when check_violation then null;
+  end;
+  begin
+    update accounts set current_balance_cents = 1 where id = (select id from accounts limit 1);
+    assert false, 'balances stay sync-only';
+  exception when insufficient_privilege then null;
+  end;
   assert (select client_id from plaid_credentials) = 'abcdef0123456789abcdef01', 'I can see that my keys exist';
   begin
     perform secret_enc from plaid_credentials;

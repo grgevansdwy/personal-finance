@@ -4,6 +4,7 @@ import { serviceClient } from "@/lib/supabase/service";
 import { plaid, plaidErrorCode, plaidErrorMessage } from "@/lib/plaid/client";
 import { decryptToken } from "@/lib/plaid/tokens";
 import { credsForItem } from "@/lib/plaid/credentials";
+import { refreshLiabilities } from "@/lib/plaid/liabilities";
 import { mapTransaction, type AccountInfo } from "@/lib/sync/mapTransaction";
 import type { Rule } from "@/lib/sync/rules";
 import { toCents } from "@/lib/money";
@@ -11,7 +12,7 @@ import { todayInTz } from "@/lib/dates";
 
 export type SyncSource = "webhook" | "cron" | "manual" | "link";
 
-type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null };
+type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null; liabilities_status: string | null; liabilities_checked_at: string | null };
 
 const LOGIN_ERRORS = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "ACCESS_NOT_GRANTED", "INVALID_CREDENTIALS"]);
 
@@ -105,7 +106,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
 
   const { data: item, error: itemErr } = await db
     .from("plaid_items")
-    .select("id, user_id, access_token_enc, status, plaid_client_id")
+    .select("id, user_id, access_token_enc, status, plaid_client_id, liabilities_status, liabilities_checked_at")
     .eq("id", itemId)
     .maybeSingle<ItemRow>();
   if (itemErr) throw new Error(itemErr.message);
@@ -125,6 +126,8 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
     // Accounts first: transactions reference them. Also refreshes balances.
     const acc = await client.accountsGet({ access_token: accessToken });
     await upsertAccounts(item, acc.data.accounts);
+    // Credit card due dates and statements. Best effort; never blocks transaction sync.
+    await refreshLiabilities(client, accessToken, item, { force: source === "link" || source === "manual" });
 
     const ctx = await loadContext(item.user_id, item.id);
 

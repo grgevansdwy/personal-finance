@@ -55,12 +55,13 @@ export type ItemRow = {
   last_error: string | null;
   last_synced_at: string | null;
   created_at: string;
+  liabilities_status: string | null;
 };
 
 export async function getItems(db: SupabaseClient): Promise<ItemRow[]> {
   const { data, error } = await db
     .from("plaid_items")
-    .select("id, institution_id, institution_name, status, last_error, last_synced_at, created_at")
+    .select("id, institution_id, institution_name, status, last_error, last_synced_at, created_at, liabilities_status")
     .order("created_at");
   if (error) throw new Error(error.message);
   return (data ?? []) as ItemRow[];
