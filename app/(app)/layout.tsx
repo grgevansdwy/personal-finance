@@ -38,6 +38,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             </summary>
             <div className="absolute right-0 mt-2 w-56 card p-2 shadow-lg z-40">
               <Link href="/cards" className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-2">Credit cards</Link>
+              <Link href="/categories" className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-2">Categories</Link>
               <Link href="/settings" className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-2">Settings &amp; banks</Link>
               <form action={signOut}>
                 <button className="w-full text-left rounded-xl px-3 py-2 text-sm text-neg hover:bg-surface-2">Sign out</button>

@@ -8,8 +8,6 @@ const LINKS = [
   { href: "/", label: "Overview" },
   { href: "/transactions", label: "Transactions" },
   { href: "/owed", label: "Owed to me" },
-  { href: "/categories", label: "Categories" },
-  { href: "/settings", label: "Settings" },
 ];
 
 export function Nav({ toReview, owed }: { toReview: number; owed: number }) {
