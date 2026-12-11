@@ -5,9 +5,8 @@ import { summarize, spendingByCategory, topMerchants, monthlyTrend } from "@/lib
 import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, monthOf, shortDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { getSubscriptions } from "@/lib/subscriptions";
-import { getCards, getNetWorth } from "@/lib/networth";
+import { getNetWorth } from "@/lib/networth";
 import { NetWorthCard } from "@/components/NetWorthCard";
-import { CreditCardsPanel } from "@/components/CreditCardsPanel";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
 import { MerchantIcon } from "@/components/MerchantIcon";
@@ -67,14 +66,13 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const { from: rangeFrom } = monthRange(trendFrom < prevMonth ? trendFrom : prevMonth);
   const { to: rangeTo } = monthRange(maxMonth);
 
-  const [all, categories, items, toReview, openSplits, worth, creditCards] = await Promise.all([
+  const [all, categories, items, toReview, openSplits, worth] = await Promise.all([
     txnsInRange(supabase, rangeFrom, rangeTo),
     getCategories(supabase),
     getItems(supabase),
     countToReview(supabase),
     supabase.from("splits").select("amount_cents").eq("status", "open"),
     getNetWorth(supabase, today),
-    getCards(supabase),
   ]);
   const subsCatId = categories.find((c) => c.plaid_key === "SUBSCRIPTIONS")?.id;
   const { subscriptions: subs, suggestions } = await getSubscriptions(supabase, today, subsCatId);
@@ -93,10 +91,6 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const owedCents = (openSplits.data ?? []).reduce((a, r) => a + (r.amount_cents as number), 0);
   const owedCount = openSplits.data?.length ?? 0;
   const activeItems = items.filter((i) => i.status !== "disconnected");
-  const creditItemIds = new Set(worth.accounts.filter((a) => a.type === "credit").map((a) => a.item_id));
-  const cardItems = activeItems.filter((i) => creditItemIds.has(i.id));
-  const needsReconnect = cardItems.filter((i) => i.liabilities_status === "needs_consent").map((i) => i.institution_name);
-  const notEnabled = cardItems.some((i) => i.liabilities_status === "not_enabled");
 
   if (activeItems.length === 0) {
     return (
@@ -155,12 +149,9 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
         <p className="text-xs text-muted -mt-2">Includes {formatCents(s.pendingCents)} in pending transactions.</p>
       )}
 
-      <section className={`grid gap-4 ${creditCards.length ? "lg:grid-cols-[2fr_3fr]" : ""}`}>
+      <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
         <NetWorthCard netWorthCents={worth.netWorthCents} assetsCents={worth.assetsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />
-        {creditCards.length > 0 && <CreditCardsPanel cards={creditCards} today={today} needsReconnect={needsReconnect} notEnabled={notEnabled} />}
-      </section>
-
-      <section className="grid sm:grid-cols-2 gap-4">
+        <div className="grid gap-4 content-start">
         <Link href="/transactions?tab=review" className="card p-5 flex items-center justify-between transition-transform hover:-translate-y-0.5">
           <div>
             <p className="label">To review</p>
@@ -181,6 +172,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
             <span className="size-10 rounded-full bg-accent text-accent-ink flex items-center justify-center" aria-hidden>→</span>
           </span>
         </Link>
+        </div>
       </section>
 
       <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
