@@ -21,12 +21,13 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 };
 
 
-export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production"; usedTotal: number; canLink: boolean }) {
+export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink }: { items: ItemRow[]; accounts: AccountRow[]; plaidEnv: "sandbox" | "production"; usedTotal: number | null; canLink: boolean }) {
   const router = useRouter();
   const { pending, isBusy, begin } = useBusy();
   const [syncing, setSyncing] = useState<string | null>(null);
   const { toast, Toast } = useToast();
-  const used = usedTotal;
+  const used = usedTotal ?? 0;
+  const countKnown = usedTotal != null;
   const mine = items.filter((i) => !i.institution_id.startsWith("ins_109508")).length;
 
   async function post(url: string, body?: unknown) {
@@ -56,7 +57,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
           <h2 className="text-base">Banks</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
-              ? <>Bank logins used: <b className="num">{used} / {LIMIT}</b>{used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
+              ? <>Bank logins used: <b className="num">{countKnown ? used : "—"} / {LIMIT}</b>{countKnown && used !== mine ? <> (includes attempts that were removed, and anyone else using the same Plaid account)</> : null}. Plaid&apos;s free plan never gives a slot back, even after disconnecting.</>
               : <>Plaid <b>Sandbox</b> (test data). Real banks appear once production is switched on.</>}
           </p>
         </div>

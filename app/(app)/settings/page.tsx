@@ -17,7 +17,8 @@ export default async function SettingsPage() {
     getAccounts(supabase),
     getSettings(supabase),
     supabase.from("sync_log").select("id, item_id, source, webhook_code, added, modified, removed, error, created_at").order("created_at", { ascending: false }).limit(15),
-    creds ? bankLoginsUsed(itemClientId(creds)) : Promise.resolve(0),
+    // A counting hiccup shouldn't take down Settings; the link route still enforces the limit.
+    creds ? bankLoginsUsed(itemClientId(creds)).catch((e) => { console.warn("bankLoginsUsed:", e); return null; }) : Promise.resolve(0),
     supabase.from("plaid_credentials").select("client_id").eq("plaid_env", env.plaidEnv()).maybeSingle(),
   ]);
   const plaidEnv = process.env.PLAID_ENV === "production" ? "production" : "sandbox";
