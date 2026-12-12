@@ -105,7 +105,7 @@ export async function POST(req: Request) {
     if (existing) {
       // Duplicate bank: the slot is already spent, but don't leave a second Item active.
       await plaid(creds).itemRemove({ access_token: accessToken }).catch(() => {});
-      throw new HttpError(409, "already_linked", `${institution.name} is already linked. Use Reconnect instead.`);
+      throw new HttpError(409, "already_linked", `${institution.name} is already linked. Press Reconnect on it in Connections to add accounts (including investments) without using another login.`);
     }
 
     const { data: item, error } = await db

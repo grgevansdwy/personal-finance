@@ -53,7 +53,7 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
     <section className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base">Banks</h2>
+          <h2 className="text-base">Banks and investments</h2>
           <p className="text-xs text-muted mt-1">
             {plaidEnv === "production"
               ? <><b className="num">{countKnown ? Math.max(LIMIT - used, 0) : "—"}</b> of {LIMIT} bank logins left</>

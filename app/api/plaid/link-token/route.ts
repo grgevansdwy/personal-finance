@@ -61,7 +61,9 @@ export async function POST(req: Request) {
       const db = serviceClient();
       const { data: item } = await db.from("plaid_items").select("user_id, plaid_client_id, access_token_enc, liabilities_status, investments_status").eq("id", body.itemId).single();
       creds = await credsForItem(item!);
-      request = { ...base, access_token: decryptToken(item!.access_token_enc) };
+      // Account selection lets Reconnect add accounts (e.g. a brokerage at the same bank)
+      // without spending a new bank login.
+      request = { ...base, access_token: decryptToken(item!.access_token_enc), update: { account_selection_enabled: true } };
       // Ask for permission to share card details if this bank has cards and we don't have it yet.
       const { data: types } = await db.from("accounts").select("type").eq("item_id", body.itemId);
       const has = (t: string) => (types ?? []).some((a) => a.type === t);
