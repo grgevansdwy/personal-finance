@@ -4,15 +4,21 @@ import { countToReview, getItems, getSettings } from "@/lib/queries";
 import { Nav } from "@/components/Nav";
 import { TimezoneSync } from "@/components/TimezoneSync";
 import { signOut } from "@/app/actions";
+import { WhatsNew } from "@/components/WhatsNew";
+import { shouldShowIntro } from "@/lib/intro";
+import { isAppOwner } from "@/lib/plaid/credentials";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { supabase, user } = await requireUser();
-  const [settings, items, toReview, owed] = await Promise.all([
+  const [settings, items, toReview, owed, intro] = await Promise.all([
     getSettings(supabase),
     getItems(supabase),
     countToReview(supabase),
     supabase.from("splits").select("id", { count: "exact", head: true }).eq("status", "open").then((r) => r.count ?? 0),
+    supabase.from("user_settings").select("seen_intro").maybeSingle().then((r) => (r.error ? null : (r.data?.seen_intro as number | undefined))),
   ]);
+  // A missing column (before the migration) means "don't show", never an error.
+  const showIntro = intro !== null && shouldShowIntro(intro, isAppOwner(user.email));
   const broken = items.filter((i) => i.status === "login_required" || i.status === "expiring" || i.status === "revoked");
 
   const initial = (user.email ?? "?").slice(0, 1).toUpperCase();
@@ -59,6 +65,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       )}
       <main className="mx-auto max-w-[1400px] px-4 sm:px-6 py-6">{children}</main>
       <TimezoneSync saved={settings.timezone} />
+      {showIntro && <WhatsNew hasBanks={items.some((i) => i.status !== "disconnected")} />}
     </div>
   );
 }

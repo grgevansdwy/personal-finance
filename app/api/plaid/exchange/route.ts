@@ -65,6 +65,9 @@ export async function POST(req: Request) {
     }
     // Plaid counts this login from now on, whatever happens next.
     await logPlaidItem({ plaid_item_id: plaidItemId, user_id: user.id, plaid_client_id: itemClientId(creds), institution_id: institution.id });
+    // Brokerage-only logins (linked for Investments) have no transactions to sync.
+    const products = await plaid(creds).itemGet({ access_token: accessToken }).then((r) => r.data.item.products.map(String)).catch(() => ["transactions"]);
+    const hasTransactions = products.includes("transactions");
 
     if (existing && (existing.status === "disconnected" || existing.status === "revoked")) {
       // Linking a disconnected bank again: reuse its row so history, edits and splits stay.
@@ -79,6 +82,9 @@ export async function POST(req: Request) {
           last_error: null,
           cursor: null,
           relinked_at: new Date().toISOString(),
+          has_transactions: hasTransactions,
+          investments_status: null,
+          investments_checked_at: null,
           liabilities_status: null,
           liabilities_checked_at: null,
         })
@@ -111,6 +117,7 @@ export async function POST(req: Request) {
         institution_name: institution.name,
         access_token_enc: encryptToken(accessToken),
         plaid_client_id: itemClientId(creds),
+        has_transactions: hasTransactions,
       })
       .select("id, user_id")
       .single();

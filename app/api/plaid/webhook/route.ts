@@ -38,7 +38,8 @@ export async function POST(req: Request) {
   const code = hook.webhook_code ?? "";
   const setStatus = (status: string) => db.from("plaid_items").update({ status }).eq("id", item.id);
 
-  if (type === "TRANSACTIONS" && (code === "SYNC_UPDATES_AVAILABLE" || code === "DEFAULT_UPDATE" || code === "INITIAL_UPDATE" || code === "HISTORICAL_UPDATE")) {
+  const holdingsUpdate = (type === "HOLDINGS" || type === "INVESTMENTS_TRANSACTIONS") && code === "DEFAULT_UPDATE";
+  if (holdingsUpdate || (type === "TRANSACTIONS" && (code === "SYNC_UPDATES_AVAILABLE" || code === "DEFAULT_UPDATE" || code === "INITIAL_UPDATE" || code === "HISTORICAL_UPDATE"))) {
     after(async () => {
       try {
         await syncItem(item.id, "webhook", { webhookType: type, webhookCode: code });

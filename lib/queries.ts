@@ -56,12 +56,14 @@ export type ItemRow = {
   last_synced_at: string | null;
   created_at: string;
   liabilities_status: string | null;
+  investments_status: string | null;
+  has_transactions: boolean;
 };
 
 export async function getItems(db: SupabaseClient): Promise<ItemRow[]> {
   const { data, error } = await db
     .from("plaid_items")
-    .select("id, institution_id, institution_name, status, last_error, last_synced_at, created_at, liabilities_status")
+    .select("id, institution_id, institution_name, status, last_error, last_synced_at, created_at, liabilities_status, investments_status, has_transactions")
     .order("created_at");
   if (error) throw new Error(error.message);
   return (data ?? []) as ItemRow[];

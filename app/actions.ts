@@ -9,6 +9,7 @@ import { serviceClient } from "@/lib/supabase/service";
 import { checkCreds, saveCreds } from "@/lib/plaid/credentials";
 import { safeTz } from "@/lib/dates";
 import { env } from "@/lib/env";
+import { INTRO_VERSION } from "@/lib/intro";
 import { AUTOPAY_MODES, type AutopayMode } from "@/lib/networth";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false, error: string };
@@ -519,4 +520,12 @@ export async function removePlaidKeys(): Promise<ActionResult> {
   if (error) return fail(error.message);
   done();
   return ok("Plaid keys removed");
+}
+
+/** Hide the one-time "what's new" intro for good. */
+export async function dismissIntro(): Promise<ActionResult> {
+  const { supabase, user } = await requireUser();
+  const { error } = await supabase.from("user_settings").update({ seen_intro: INTRO_VERSION }).eq("user_id", user.id);
+  if (error) return fail(error.message);
+  return ok();
 }

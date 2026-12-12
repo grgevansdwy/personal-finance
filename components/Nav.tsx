@@ -7,6 +7,7 @@ import clsx from "clsx";
 const LINKS = [
   { href: "/", label: "Overview" },
   { href: "/transactions", label: "Transactions" },
+  { href: "/investments", label: "Investments" },
   { href: "/owed", label: "Owed to me" },
 ];
 

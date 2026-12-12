@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatCents } from "@/lib/money";
 import { shortDate } from "@/lib/dates";
 
@@ -23,12 +24,14 @@ function Sparkline({ points }: { points: Point[] }) {
 
 export function NetWorthCard({
   netWorthCents,
-  assetsCents,
+  cashCents,
+  investmentsCents,
   liabilitiesCents,
   history,
 }: {
   netWorthCents: number;
-  assetsCents: number;
+  cashCents: number;
+  investmentsCents: number;
   liabilitiesCents: number;
   history: Point[];
 }) {
@@ -58,17 +61,21 @@ export function NetWorthCard({
           <p className="text-xs text-muted">The chart fills in as balances are saved each day.</p>
         )}
       </div>
-      <dl className="grid grid-cols-2 gap-3 mt-3 text-sm">
-        <div className="rounded-2xl bg-bg px-3 py-2">
-          <dt className="text-xs text-muted">What you have</dt>
-          <dd className="num font-medium text-ink">{formatCents(assetsCents, { whole: true })}</dd>
+      <dl className="grid grid-cols-3 gap-2 sm:gap-3 mt-3 text-sm">
+        <div className="rounded-2xl bg-bg px-3 py-2 min-w-0">
+          <dt className="text-xs text-muted">Cash</dt>
+          <dd className="num font-medium text-ink truncate">{formatCents(cashCents, { whole: true })}</dd>
         </div>
-        <div className="rounded-2xl bg-bg px-3 py-2">
-          <dt className="text-xs text-muted">What you owe</dt>
-          <dd className="num font-medium text-ink">{formatCents(liabilitiesCents, { whole: true })}</dd>
+        <Link href="/investments" className="rounded-2xl bg-bg px-3 py-2 min-w-0 hover:bg-surface-2 transition-colors">
+          <dt className="text-xs text-muted">Investments →</dt>
+          <dd className="num font-medium text-ink truncate">{formatCents(investmentsCents, { whole: true })}</dd>
+        </Link>
+        <div className="rounded-2xl bg-bg px-3 py-2 min-w-0">
+          <dt className="text-xs text-muted">You owe</dt>
+          <dd className="num font-medium text-ink truncate">{formatCents(liabilitiesCents, { whole: true })}</dd>
         </div>
       </dl>
-      <p className="text-[11px] text-muted mt-2">Cash and investments minus credit cards and loans, from your connected accounts. Hidden accounts are left out.</p>
+      <p className="text-[11px] text-muted mt-2">Cash plus investments, minus credit cards and loans, from your connected accounts. Hidden accounts are left out.</p>
     </section>
   );
 }

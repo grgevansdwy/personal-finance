@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       if (dup) throw new HttpError(409, "already_linked", "The Sandbox test bank is already linked.");
       const pt = await plaid(creds).sandboxPublicTokenCreate({
         institution_id: institution.id,
-        initial_products: [Products.Transactions],
+        initial_products: [Products.Transactions, Products.Investments],
         options: {
           webhook: env.plaidWebhookUrl(),
           override_username: "user_transactions_dynamic",

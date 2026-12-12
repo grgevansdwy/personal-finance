@@ -128,6 +128,19 @@ do $$ begin
     assert false, 'token column must not be readable';
   exception when insufficient_privilege then null;
   end;
+  -- investments: browser reads holdings/securities, never writes them
+  begin
+    insert into securities (user_id, plaid_security_id) values ('00000000-0000-0000-0000-0000000000a1', 'x');
+    assert false, 'browser must not write securities';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into holdings (user_id, account_id, plaid_security_id, quantity, value_cents)
+    select user_id, id, 'x', 1, 1 from accounts limit 1;
+    assert false, 'browser must not write holdings';
+  exception when insufficient_privilege then null;
+  end;
+  update user_settings set seen_intro = 1;
   -- credit cards: browser reads card details but can't write them; can set autopay only
   begin
     insert into credit_card_details (account_id, user_id) select id, user_id from accounts limit 1;

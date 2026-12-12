@@ -15,12 +15,20 @@ export function isLiability(type: string): boolean {
 export function netWorthOf(accounts: BalanceAccount[]) {
   let assets = 0;
   let liabilities = 0;
+  let investments = 0;
   for (const a of accounts) {
     if (a.is_hidden || a.current_balance_cents == null) continue;
     if (isLiability(a.type)) liabilities += a.current_balance_cents;
     else assets += a.current_balance_cents;
+    if (a.type === "investment") investments += a.current_balance_cents;
   }
-  return { assetsCents: assets, liabilitiesCents: liabilities, netWorthCents: assets - liabilities };
+  return {
+    assetsCents: assets,
+    liabilitiesCents: liabilities,
+    netWorthCents: assets - liabilities,
+    investmentsCents: investments,
+    cashCents: assets - investments,
+  };
 }
 
 function nextDay(d: string): string {

@@ -5,6 +5,7 @@ import { plaid, plaidErrorCode, plaidErrorMessage } from "@/lib/plaid/client";
 import { decryptToken } from "@/lib/plaid/tokens";
 import { credsForItem } from "@/lib/plaid/credentials";
 import { refreshLiabilities } from "@/lib/plaid/liabilities";
+import { refreshInvestments } from "@/lib/plaid/investments";
 import { mapTransaction, type AccountInfo } from "@/lib/sync/mapTransaction";
 import type { Rule } from "@/lib/sync/rules";
 import { toCents } from "@/lib/money";
@@ -12,7 +13,7 @@ import { todayInTz } from "@/lib/dates";
 
 export type SyncSource = "webhook" | "cron" | "manual" | "link";
 
-type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null; liabilities_status: string | null; liabilities_checked_at: string | null; relinked_at: string | null };
+type ItemRow = { id: string; user_id: string; access_token_enc: string; status: string; plaid_client_id: string | null; liabilities_status: string | null; liabilities_checked_at: string | null; relinked_at: string | null; has_transactions: boolean; investments_status: string | null; investments_checked_at: string | null };
 
 const LOGIN_ERRORS = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "ACCESS_NOT_GRANTED", "INVALID_CREDENTIALS"]);
 
@@ -91,7 +92,7 @@ export async function syncUntilReady(itemId: string, maxMs = 120_000) {
   for (let wait = 3000; ; wait = Math.min(wait * 2, 20_000)) {
     try {
       const r = await syncItem(itemId, "link");
-      if ("updateStatus" in r && r.updateStatus === "HISTORICAL_UPDATE_COMPLETE") return;
+      if ("updateStatus" in r && (r.updateStatus === "HISTORICAL_UPDATE_COMPLETE" || r.updateStatus === "investments_only")) return;
     } catch (e) {
       console.error("sync after link", plaidErrorMessage(e));
     }
@@ -106,7 +107,7 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
 
   const { data: item, error: itemErr } = await db
     .from("plaid_items")
-    .select("id, user_id, access_token_enc, status, plaid_client_id, liabilities_status, liabilities_checked_at, relinked_at")
+    .select("id, user_id, access_token_enc, status, plaid_client_id, liabilities_status, liabilities_checked_at, relinked_at, has_transactions, investments_status, investments_checked_at")
     .eq("id", itemId)
     .maybeSingle<ItemRow>();
   if (itemErr) throw new Error(itemErr.message);
@@ -127,7 +128,18 @@ export async function syncItem(itemId: string, source: SyncSource, meta: { webho
     const acc = await client.accountsGet({ access_token: accessToken });
     await upsertAccounts(item, acc.data.accounts);
     // Credit card due dates and statements. Best effort; never blocks transaction sync.
+    const force = source === "link" || source === "manual" || meta.webhookType === "HOLDINGS";
     await refreshLiabilities(client, accessToken, item, { force: source === "link" || source === "manual" });
+    // Investment holdings and their values. Also best effort.
+    const inv = await refreshInvestments(client, accessToken, item, { force });
+
+    // Brokerage-only logins have no transactions to sync (and asking would add a billed product).
+    if (!item.has_transactions) {
+      if (item.status !== "active") await db.from("plaid_items").update({ status: "active", last_error: null }).eq("id", item.id);
+      await db.from("plaid_items").update({ sync_locked_until: null, last_synced_at: new Date().toISOString() }).eq("id", item.id);
+      await snapshotBalances(item.user_id, item.id);
+      return { added: 0, modified: 0, removed: 0, updateStatus: inv === "pending" ? "investments_pending" : "investments_only" };
+    }
 
     const ctx = await loadContext(item.user_id, item.id);
 

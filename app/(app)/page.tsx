@@ -150,7 +150,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       )}
 
       <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
-        <NetWorthCard netWorthCents={worth.netWorthCents} assetsCents={worth.assetsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />
+        <NetWorthCard netWorthCents={worth.netWorthCents} cashCents={worth.cashCents} investmentsCents={worth.investmentsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />
         {/* Phone: stacked. iPad: side by side under net worth. Desktop: two equal halves beside it. */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-2">
         <Link href="/transactions?tab=review" className="card p-5 h-full flex items-center justify-between gap-3 transition-transform hover:-translate-y-0.5">

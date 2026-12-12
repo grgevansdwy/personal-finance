@@ -81,8 +81,11 @@ export function PlaidLinkButton({
   label,
   className,
   disabled,
+  kind = "bank",
 }: {
   mode: "create" | "update";
+  /** For new links: a bank, or a brokerage/retirement account. */
+  kind?: "bank" | "investment";
   itemId?: string;
   label: string;
   className?: string;
@@ -97,7 +100,7 @@ export function PlaidLinkButton({
     setBusy(true);
     setMsg(null);
     try {
-      const { linkToken } = await postJson("/api/plaid/link-token", mode === "create" ? { mode } : { mode, itemId });
+      const { linkToken } = await postJson("/api/plaid/link-token", mode === "create" ? { mode, kind } : { mode, itemId });
       const s: Stored = { token: linkToken, mode, itemId };
       saveLinkState(s);
       setState(s);

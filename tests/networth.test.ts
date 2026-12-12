@@ -24,7 +24,7 @@ describe("netWorthOf", () => {
       acct("e", "depository", 9_999_00, true),
       acct("f", "depository", null),
     ]);
-    expect(r).toEqual({ assetsCents: 6_000_00, liabilitiesCents: 2_300_00, netWorthCents: 3_700_00 });
+    expect(r).toEqual({ assetsCents: 6_000_00, liabilitiesCents: 2_300_00, netWorthCents: 3_700_00, investmentsCents: 5_000_00, cashCents: 1_000_00 });
   });
 });
 

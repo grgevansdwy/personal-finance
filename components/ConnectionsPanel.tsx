@@ -75,7 +75,10 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
             </button>
           )}
           {canLink ? (
-            <PlaidLinkButton mode="create" label="Link a bank" disabled={plaidEnv === "production" && used >= LIMIT} />
+            <>
+              <PlaidLinkButton mode="create" kind="investment" label="Link investments" className="btn" disabled={plaidEnv === "production" && used >= LIMIT} />
+              <PlaidLinkButton mode="create" label="Link a bank" disabled={plaidEnv === "production" && used >= LIMIT} />
+            </>
           ) : (
             <button className="btn btn-primary" disabled title="Add your Plaid keys above first">Link a bank</button>
           )}
@@ -89,7 +92,9 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
         const accts = accounts.filter((a) => a.item_id === item.id);
         const needsLogin = item.status === "login_required" || item.status === "expiring" || item.status === "error";
         const hasCards = accts.some((a) => a.type === "credit");
-        const needsCardConsent = hasCards && !needsLogin && item.liabilities_status === "needs_consent";
+        const hasInvest = accts.some((a) => a.type === "investment");
+        const needsCardConsent =
+          !needsLogin && ((hasCards && item.liabilities_status === "needs_consent") || (hasInvest && item.investments_status === "needs_consent"));
         return (
           <div key={item.id} className="card">
             <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-line">
@@ -99,7 +104,8 @@ export function ConnectionsPanel({ items, accounts, plaidEnv, usedTotal, canLink
                   {item.last_synced_at ? `Last synced ${new Date(item.last_synced_at).toLocaleString()}` : "Not synced yet"}
                   {item.last_error && item.status !== "active" ? ` · ${item.last_error}` : ""}
                 </p>
-                {needsCardConsent && <p className="text-xs text-brand mt-0.5">Reconnect to show card due dates and statements</p>}
+                {needsCardConsent && <p className="text-xs text-brand mt-0.5">Reconnect to show {hasCards && item.liabilities_status === "needs_consent" ? "card due dates" : ""}{hasCards && item.liabilities_status === "needs_consent" && hasInvest && item.investments_status === "needs_consent" ? " and " : ""}{hasInvest && item.investments_status === "needs_consent" ? "your investments" : ""}</p>}
+                {hasInvest && item.investments_status === "not_enabled" && <p className="text-xs text-muted mt-0.5">Holdings need Investments turned on in your Plaid dashboard</p>}
                 {hasCards && item.liabilities_status === "not_enabled" && <p className="text-xs text-muted mt-0.5">Card due dates need Liabilities turned on in your Plaid dashboard</p>}
               </div>
               {(item.status === "disconnected" || item.status === "revoked") && canLink && (
