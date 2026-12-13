@@ -39,7 +39,7 @@ export function WhatsNew({ hasBanks }: { hasBanks: boolean }) {
             </span>
             <div>
               <p className="font-medium text-ink">Credit cards</p>
-              <p className="text-sm text-muted">Each card&apos;s balance, statement, minimum payment, and due date, plus what autopay will pay. Find it in the menu under your email.</p>
+              <p className="text-sm text-muted">Each card&apos;s balance, statement, minimum payment, and due date, plus what autopay will pay. Find it in the account menu at the top right.</p>
             </div>
           </li>
         </ul>

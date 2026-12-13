@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:reset": "supabase db reset",
     "db:push": "supabase db push",
-    "test:db": "docker exec -i supabase_db_personal-finance psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/sync_test.sql"
+    "test:db": "docker exec -i supabase_db_personal-finance psql -U postgres -v ON_ERROR_STOP=1 -q < supabase/tests/sync_test.sql",
+    "screens": "node scripts/screens.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

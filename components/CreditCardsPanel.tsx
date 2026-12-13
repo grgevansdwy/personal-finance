@@ -193,7 +193,7 @@ export function CreditCardsPanel({ cards, today, needsReconnect, notEnabled }: {
           <p className="text-xs text-brand-ink/80 mt-3">across {cards.length} card{cards.length === 1 ? "" : "s"}</p>
         </div>
         <div className="card p-5">
-          <p className="label">Due in the next 7 days</p>
+          <p className="label">Due in 7 days</p>
           <p className="num text-2xl sm:text-[2rem] leading-tight font-semibold mt-3 text-ink">{dueSoon.length ? formatCents(dueSoonCents) : "Nothing"}</p>
           <p className="text-xs text-muted mt-3">{dueSoon.length ? `${dueSoon.length} card${dueSoon.length === 1 ? "" : "s"} · statement balances` : "You're all set this week"}</p>
         </div>

@@ -67,7 +67,7 @@ export function NetWorthCard({
           <dd className="num font-medium text-ink truncate">{formatCents(cashCents, { whole: true })}</dd>
         </div>
         <Link href="/investments" className="rounded-2xl bg-bg px-3 py-2 min-w-0 hover:bg-surface-2 transition-colors">
-          <dt className="text-xs text-muted">Investments →</dt>
+          <dt className="text-xs text-muted whitespace-nowrap">Investments<span className="hidden sm:inline"> →</span></dt>
           <dd className="num font-medium text-ink truncate">{formatCents(investmentsCents, { whole: true })}</dd>
         </Link>
         <div className="rounded-2xl bg-bg px-3 py-2 min-w-0">

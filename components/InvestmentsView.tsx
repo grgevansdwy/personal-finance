@@ -72,6 +72,19 @@ function AccountTile({ a, active, onClick }: { a: AccountSummary; active: boolea
       aria-pressed={active}
       className={`card p-4 text-left transition-all hover:-translate-y-0.5 ${active ? "ring-2 ring-ink" : ""}`}
     >
+      {/* Phone: one compact row */}
+      <div className="sm:hidden flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium text-ink truncate">{a.name}{a.mask ? <span className="text-muted font-normal"> ••{a.mask}</span> : null}</p>
+          <p className="text-xs text-muted truncate">{a.kind.label} · {a.institution_name}</p>
+        </div>
+        <div className="text-right shrink-0 flex flex-col items-end gap-1">
+          <span className="num font-semibold text-ink">{formatCents(a.valueCents, { whole: true })}</span>
+          <GainChip cents={a.gainCents} pctValue={gainPct} />
+        </div>
+      </div>
+      {/* Tablet and up */}
+      <div className="hidden sm:block">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs text-muted truncate">{a.institution_name}</p>
@@ -84,6 +97,7 @@ function AccountTile({ a, active, onClick }: { a: AccountSummary; active: boolea
         <GainChip cents={a.gainCents} pctValue={gainPct} />
         {a.kind.tax && <span>{a.kind.tax}</span>}
         <span>· {a.hasHoldings ? `${a.holdingsCount} holding${a.holdingsCount === 1 ? "" : "s"}` : "Total only"}</span>
+      </div>
       </div>
     </button>
   );
@@ -129,8 +143,14 @@ export function InvestmentsView({ accounts, holdings, securities }: { accounts: 
           <p className="text-sm font-medium text-brand-ink/85">Total invested value</p>
           <p className="num text-[2rem] leading-tight font-semibold mt-3">{formatCents(scoped.totalCents)}</p>
           <p className="text-xs text-brand-ink/80 mt-3">{scopeLabel} · {scoped.accounts.length} account{scoped.accounts.length === 1 ? "" : "s"}</p>
+          {scoped.gainCents != null && (
+            <p className="sm:hidden mt-3 pt-3 border-t border-white/25 text-sm flex items-center justify-between gap-2">
+              <span className="text-brand-ink/85">Gain / loss</span>
+              <span className="num font-semibold">{formatCents(scoped.gainCents, { sign: true })} · {pct(scoped.gainPct)}</span>
+            </p>
+          )}
         </div>
-        <div className="card p-5">
+        <div className="card p-5 hidden sm:block">
           <p className="label">Gain / loss</p>
           <p className={`num text-[2rem] leading-tight font-semibold mt-3 ${scoped.gainCents == null ? "text-ink" : scoped.gainCents >= 0 ? "text-pos" : "text-neg"}`}>
             {scoped.gainCents == null ? "—" : formatCents(scoped.gainCents, { sign: true })}
@@ -141,11 +161,25 @@ export function InvestmentsView({ accounts, holdings, securities }: { accounts: 
               : `${pct(scoped.gainPct)} on what you paid${scoped.gainCoverage < 0.98 ? ` · covers ${pct(scoped.gainCoverage, 0)} of holdings` : ""}`}
           </p>
         </div>
-        <div className="card p-5">
+        <div className="card p-5 sm:hidden space-y-5">
+          {scoped.groups.length > 0 && (
+            <div>
+              <p className="label mb-3">By account type</p>
+              <StackedBar parts={scoped.groups.map((g) => ({ label: g.group, value: g.valueCents, share: g.share }))} />
+            </div>
+          )}
+          {scoped.assets.length > 0 && (
+            <div>
+              <p className="label mb-3">By asset</p>
+              <StackedBar parts={scoped.assets.map((a) => ({ label: a.type, value: a.valueCents, share: a.share }))} />
+            </div>
+          )}
+        </div>
+        <div className="card p-5 hidden sm:block">
           <p className="label mb-3">By account type</p>
           {scoped.groups.length ? <StackedBar parts={scoped.groups.map((g) => ({ label: g.group, value: g.valueCents, share: g.share }))} /> : <p className="text-xs text-muted">—</p>}
         </div>
-        <div className="card p-5">
+        <div className="card p-5 hidden sm:block">
           <p className="label mb-3">By asset</p>
           {scoped.assets.length ? <StackedBar parts={scoped.assets.map((a) => ({ label: a.type, value: a.valueCents, share: a.share }))} /> : <p className="text-xs text-muted">No holdings shared yet</p>}
         </div>
@@ -153,7 +187,7 @@ export function InvestmentsView({ accounts, holdings, securities }: { accounts: 
 
       {/* Accounts by group */}
       <section className="space-y-4">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter by account type">
+        <div className="flex gap-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap [&>button]:shrink-0 [&>button]:whitespace-nowrap" role="tablist" aria-label="Filter by account type">
           <button className={`btn btn-sm ${filter.kind === "all" ? "btn-primary" : ""}`} onClick={() => setFilter({ kind: "all" })}>All · {formatCents(all.totalCents, { whole: true })}</button>
           {all.groups.map((g) => (
             <button key={g.group} className={`btn btn-sm ${filter.kind === "group" && filter.group === g.group ? "btn-primary" : ""}`} onClick={() => setFilter({ kind: "group", group: g.group })}>
@@ -167,7 +201,7 @@ export function InvestmentsView({ accounts, holdings, securities }: { accounts: 
               <h2 className="text-base">{g.group}</h2>
               <span className="text-xs text-muted num">{formatCents(g.valueCents, { whole: true })} · {pct(g.share, 0)}</span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-2 sm:gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {g.accounts.map((a) => (
                 <AccountTile
                   key={a.id}

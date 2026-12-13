@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isDevPreviewPath } from "@/lib/dev/preview";
 
 const PUBLIC_PATHS = ["/login", "/api/plaid/webhook", "/api/cron/"];
 
@@ -23,7 +24,7 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getUser();
   const user = data.user;
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p));
+  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(p)) || isDevPreviewPath(path, process.env.NODE_ENV);
   const allowed = (process.env.ALLOWED_EMAIL ?? "").split(/[,\s]+/).map((e) => e.trim().toLowerCase()).filter(Boolean);
 
   if (user && !allowed.includes(user.email?.toLowerCase() ?? "")) {

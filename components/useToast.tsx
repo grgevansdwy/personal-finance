@@ -16,7 +16,7 @@ export function useToast() {
   const Toast = useCallback(
     () =>
       msg ? (
-        <div role="status" className={`fixed bottom-4 right-4 z-50 card px-4 py-2.5 text-sm shadow-md max-w-sm ${msg.tone === "error" ? "text-neg" : ""}`}>
+        <div role="status" className={`fixed bottom-20 left-4 sm:left-auto sm:bottom-4 right-4 z-50 card px-4 py-2.5 text-sm shadow-md max-w-sm ${msg.tone === "error" ? "text-neg" : ""}`}>
           {msg.text}
         </div>
       ) : null,
