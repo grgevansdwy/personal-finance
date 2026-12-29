@@ -6,6 +6,7 @@ import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, m
 import { formatCents } from "@/lib/money";
 import { getSubscriptions } from "@/lib/subscriptions";
 import { getNetWorth } from "@/lib/networth";
+import { MoneyNowCard } from "@/components/MoneyNowCard";
 import { NetWorthCard } from "@/components/NetWorthCard";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
@@ -148,6 +149,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       {s.pendingCents > 0 && (
         <p className="text-xs text-muted -mt-2">Includes {formatCents(s.pendingCents)} in pending transactions.</p>
       )}
+
+      <MoneyNowCard accounts={worth.accounts} />
 
       <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
         <NetWorthCard netWorthCents={worth.netWorthCents} cashCents={worth.cashCents} investmentsCents={worth.investmentsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />

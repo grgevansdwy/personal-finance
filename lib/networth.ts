@@ -1,5 +1,6 @@
 // Net worth and credit card payment math. Pure functions, plus loaders that read through RLS.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { MoneyAccount } from "@/lib/money-now";
 
 export type AutopayMode = "unknown" | "off" | "minimum" | "statement" | "full" | "fixed";
 export const AUTOPAY_MODES: AutopayMode[] = ["unknown", "off", "minimum", "statement", "full", "fixed"];
@@ -167,12 +168,15 @@ export async function getCards(db: SupabaseClient): Promise<CardRow[]> {
 export async function getNetWorth(db: SupabaseClient, today: string, days = 180) {
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
   const [accts, items] = await Promise.all([
-    db.from("accounts").select("id, item_id, type, current_balance_cents, is_hidden"),
-    db.from("plaid_items").select("id, status"),
+    db.from("accounts").select("id, item_id, name, mask, type, subtype, current_balance_cents, is_hidden"),
+    db.from("plaid_items").select("id, institution_name, status"),
   ]);
   if (accts.error) throw new Error(accts.error.message);
-  const live = new Set((items.data ?? []).filter((i) => i.status !== "disconnected").map((i) => i.id));
-  const accounts = (accts.data ?? []).filter((a) => live.has(a.item_id)) as (BalanceAccount & { item_id: string })[];
+  if (items.error) throw new Error(items.error.message);
+  const live = new Map((items.data ?? []).filter((i) => i.status !== "disconnected").map((i) => [i.id as string, i.institution_name as string]));
+  const accounts = (accts.data ?? [])
+    .filter((a) => live.has(a.item_id))
+    .map((a) => ({ ...a, institution_name: live.get(a.item_id) ?? "" })) as MoneyAccount[];
   // Page through snapshots (accounts × days can pass the 1000-row default).
   const snaps: Snapshot[] = [];
   for (let page = 0; ; page++) {

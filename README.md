@@ -5,7 +5,7 @@ Design and decisions: [`design.md`](design.md) (section 0.1 is the source of tru
 
 ## What it does
 
-- **Dashboard**: income, spending, net, savings rate per month; spending by category; top merchants; income vs spending by month.
+- **Dashboard**: income, spending, net, savings rate per month; your money now (checking, savings, invested); spending by category; top merchants; income vs spending by month.
 - **Transactions**: All / To review tabs, filters, search, bulk edit, Counted / Not counted toggle, category, notes, "apply to future from this merchant".
 - **Splits → Owed to me**: split a transaction, your spending drops to your share; mark the Zelle request as Requested.
 - **Settings**: link banks (Plaid Link), reconnect, refresh, disconnect (keeps history), accounts to include, start date.

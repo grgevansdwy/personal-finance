@@ -1,5 +1,6 @@
 // Made-up data for the local design preview. Not anyone's real accounts.
 import type { CardRow } from "@/lib/networth";
+import type { MoneyAccount } from "@/lib/money-now";
 import type { HoldingRow, InvAccount, SecurityRow } from "@/lib/investments";
 
 export const sampleAccounts: InvAccount[] = [
@@ -8,6 +9,13 @@ export const sampleAccounts: InvAccount[] = [
   { id: "rh-roth", name: "Roth IRA", mask: "4410", subtype: "roth", institution_name: "Robinhood", current_balance_cents: 1_254_000 },
   { id: "rh-brk", name: "Individual", mask: "8821", subtype: "brokerage", institution_name: "Robinhood", current_balance_cents: 842_315 },
   { id: "cb", name: "Coinbase", mask: null, subtype: "crypto exchange", institution_name: "Coinbase", current_balance_cents: 120_000 },
+];
+
+/** Marcus is left out on purpose, to show the "Not connected" row. */
+export const sampleMoney: MoneyAccount[] = [
+  { id: "boa-chk", name: "Adv Plus Banking", mask: "1234", type: "depository", subtype: "checking", institution_name: "Bank of America", current_balance_cents: 845_210, is_hidden: false },
+  { id: "boa-sav", name: "Advantage Savings", mask: "5678", type: "depository", subtype: "savings", institution_name: "Bank of America", current_balance_cents: 3_254_790, is_hidden: false },
+  ...sampleAccounts.map((a) => ({ ...a, type: "investment", is_hidden: false })),
 ];
 
 const sec = (id: string, ticker: string | null, name: string, type: string): SecurityRow => ({ plaid_security_id: id, ticker, name, type, sector: null });

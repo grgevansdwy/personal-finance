@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/AppHeader";
 import { InvestmentsView } from "@/components/InvestmentsView";
 import { CreditCardsPanel } from "@/components/CreditCardsPanel";
+import { MoneyNowCard } from "@/components/MoneyNowCard";
 import { NetWorthCard } from "@/components/NetWorthCard";
 import { WhatsNew } from "@/components/WhatsNew";
-import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleSecurities, sampleToday } from "@/lib/dev/samples";
+import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleMoney, sampleSecurities, sampleToday } from "@/lib/dev/samples";
 
 export const metadata = { title: "Preview · Finance", robots: { index: false } };
 
@@ -41,9 +42,12 @@ function Body({ screen }: { screen: Screen }) {
       );
     case "networth":
       return (
-        <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
-          <NetWorthCard netWorthCents={9_400_000} cashCents={4_100_000} investmentsCents={4_611_589} liabilitiesCents={119_272} history={sampleHistory} />
-        </section>
+        <div className="space-y-5">
+          <MoneyNowCard accounts={sampleMoney} />
+          <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
+            <NetWorthCard netWorthCents={8_592_317} cashCents={4_100_000} investmentsCents={4_611_589} liabilitiesCents={119_272} history={sampleHistory} />
+          </section>
+        </div>
       );
   }
 }
