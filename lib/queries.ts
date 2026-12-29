@@ -97,18 +97,19 @@ export async function countToReview(db: SupabaseClient): Promise<number> {
   return count ?? 0;
 }
 
-export type OpenSplit = Split & { person_name: string };
+/** `person_code` is the person's current code, for the next request. */
+export type OpenSplit = Split & { person_name: string; person_code: string };
 
 export async function getSplits(db: SupabaseClient, status: "open" | "requested"): Promise<OpenSplit[]> {
   const { data, error } = await db
     .from("splits")
-    .select("id, transaction_id, person_id, amount_cents, status, requested_at, note, created_at, people(name)")
+    .select("id, transaction_id, person_id, amount_cents, status, requested_at, request_code, note, created_at, people(name, request_code)")
     .eq("status", status)
     .order(status === "open" ? "created_at" : "requested_at", { ascending: status === "open" });
   if (error) throw new Error(error.message);
   return (data ?? []).map((s) => {
-    const { people, ...rest } = s as unknown as Split & { people: { name: string } | null };
-    return { ...rest, person_name: people?.name ?? "?" };
+    const { people, ...rest } = s as unknown as Split & { people: { name: string; request_code: string } | null };
+    return { ...rest, person_name: people?.name ?? "?", person_code: people?.request_code ?? "" };
   });
 }
 

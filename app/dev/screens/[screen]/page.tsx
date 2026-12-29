@@ -5,12 +5,13 @@ import { InvestmentsView } from "@/components/InvestmentsView";
 import { CreditCardsPanel } from "@/components/CreditCardsPanel";
 import { MoneyNowCard } from "@/components/MoneyNowCard";
 import { NetWorthCard } from "@/components/NetWorthCard";
+import { OwedList } from "@/components/OwedList";
 import { WhatsNew } from "@/components/WhatsNew";
-import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleMoney, sampleSecurities, sampleToday } from "@/lib/dev/samples";
+import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleMoney, sampleOwed, sampleRequested, sampleSecurities, sampleToday } from "@/lib/dev/samples";
 
 export const metadata = { title: "Preview · Finance", robots: { index: false } };
 
-const SCREENS = ["investments", "cards", "networth", "intro"] as const;
+const SCREENS = ["investments", "cards", "networth", "owed", "intro"] as const;
 type Screen = (typeof SCREENS)[number];
 
 function Body({ screen }: { screen: Screen }) {
@@ -40,6 +41,13 @@ function Body({ screen }: { screen: Screen }) {
           {screen === "intro" && <WhatsNew hasBanks />}
         </div>
       );
+    case "owed":
+      return (
+        <div className="space-y-6 max-w-3xl">
+          <h1 className="text-3xl sm:text-4xl">Owed to me</h1>
+          <OwedList open={sampleOwed} requested={sampleRequested} />
+        </div>
+      );
     case "networth":
       return (
         <div className="space-y-5">
@@ -56,7 +64,7 @@ export default async function Preview({ params }: { params: Promise<{ screen: st
   if (process.env.NODE_ENV !== "development") notFound();
   const { screen } = await params;
   if (!SCREENS.includes(screen as Screen)) notFound();
-  const current = screen === "networth" ? "/" : screen === "investments" ? "/investments" : "/cards";
+  const current = screen === "networth" ? "/" : screen === "owed" ? "/owed" : screen === "investments" ? "/investments" : "/cards";
   return (
     <div className="min-h-screen">
       <AppHeader email="you@example.com" toReview={3} owed={2} current={current} />

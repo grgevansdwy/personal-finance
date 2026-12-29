@@ -1,4 +1,5 @@
 // Made-up data for the local design preview. Not anyone's real accounts.
+import type { OwedRow } from "@/components/OwedList";
 import type { CardRow } from "@/lib/networth";
 import type { MoneyAccount } from "@/lib/money-now";
 import type { HoldingRow, InvAccount, SecurityRow } from "@/lib/investments";
@@ -66,3 +67,14 @@ export const sampleHistory = Array.from({ length: 60 }, (_, i) => {
   const date = new Date(Date.UTC(2026, 9, 13 + i)).toISOString().slice(0, 10);
   return { date, netWorthCents: 8_200_000 + i * 21_000 + Math.round(Math.sin(i / 4) * 60_000) };
 });
+
+const owed = (id: string, person: string, code: string, cents: number, name: string, requested = false): OwedRow => ({
+  id, person_id: person, person_name: person, person_code: code, request_code: requested ? code : null, amount_cents: cents,
+  requested_at: requested ? "2026-12-08T20:00:00Z" : null, txn: { display_name: name, txn_date: "2026-12-06", amount_cents: -cents * 2 },
+});
+export const sampleOwed: OwedRow[] = [
+  owed("o1", "Alex", "K7M4QX", 4_250, "Dinner place"),
+  owed("o2", "Alex", "K7M4QX", 1_800, "Movie tickets"),
+  owed("o3", "Christopher Montgomery", "R9WT3H", 2_600, "Groceries"),
+];
+export const sampleRequested: OwedRow[] = [owed("r1", "Alex", "B5NP8C", 3_100, "Concert", true)];

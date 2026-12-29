@@ -47,6 +47,8 @@ export type Split = {
   amount_cents: number;
   status: "open" | "requested";
   requested_at: string | null;
+  /** The code this was requested with; null while open. */
+  request_code: string | null;
   note: string | null;
   created_at: string;
 };

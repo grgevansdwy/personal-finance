@@ -188,6 +188,39 @@ do $$ begin
   assert (select count(*) from plaid_credentials) = 0, 'other user sees no Plaid keys';
 end $$;
 
+-- Request codes, as the signed-in owner
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}', true);
+do $$
+declare me uuid := auth.uid(); p uuid; other uuid; a uuid; b uuid; c uuid; c1 text; c2 text;
+begin
+  insert into people (user_id, name) values (me, 'Code Friend') returning id, request_code into p, c1;
+  insert into people (user_id, name) values (me, 'Code Other') returning id into other;
+  assert c1 ~ '^[2-9A-HJ-NP-Z]{6}$', 'code format';
+  assert (select request_code from people where id = other) <> c1, 'each person has their own code';
+  insert into splits (user_id, person_id, amount_cents) values (me, p, 100) returning id into a;
+  insert into splits (user_id, person_id, amount_cents) values (me, p, 200) returning id into b;
+
+  update splits set status = 'requested' where id = a;
+  assert (select request_code from people where id = p) = c1, 'code kept while something is still open';
+  update splits set status = 'requested' where id = b;
+  select request_code into c2 from people where id = p;
+  assert c2 <> c1, 'new code once everything is requested';
+  assert (select count(*) from splits where person_id = p and request_code = c1) = 2, 'requests keep their code';
+
+  update splits set status = 'open', requested_at = null where id = b;
+  assert (select request_code from people where id = p) = c1, 'undo restores the code already sent';
+  assert (select request_code from splits where id = b) is null, 'open split has no stamped code';
+  update splits set status = 'requested' where id = b;
+
+  select request_code into c2 from people where id = p;
+  insert into splits (user_id, person_id, amount_cents) values (me, p, 300) returning id into c;
+  update splits set status = 'open' where id = a;
+  assert (select request_code from people where id = p) = c2, 'undo does not replace a newer batch code';
+  update splits set status = 'requested' where id in (a, c);
+  assert (select count(*) from splits where id in (a, c) and request_code = c2) = 2, 'requested together, same code';
+  assert (select request_code from people where id = p) <> c2, 'new code after requesting all at once';
+end $$;
+
 reset role;
 select 'ALL DB TESTS PASSED' as result;
 rollback;

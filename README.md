@@ -7,7 +7,7 @@ Design and decisions: [`design.md`](design.md) (section 0.1 is the source of tru
 
 - **Dashboard**: income, spending, net, savings rate per month; your money now (checking, savings, invested); spending by category; top merchants; income vs spending by month.
 - **Transactions**: All / To review tabs, filters, search, bulk edit, Counted / Not counted toggle, category, notes, "apply to future from this merchant".
-- **Splits → Owed to me**: split a transaction, your spending drops to your share; mark the Zelle request as Requested.
+- **Splits → Owed to me**: split a transaction, your spending drops to your share; copy the person's request code into the Zelle message, then mark it Requested (the code changes once everything is requested).
 - **Settings**: link banks (Plaid Link), reconnect, refresh, disconnect (keeps history), accounts to include, start date.
 - Sync: Plaid webhooks + a daily Vercel cron (13:00 UTC) + Refresh button.
 

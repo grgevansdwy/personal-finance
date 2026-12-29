@@ -16,7 +16,7 @@ export default async function OwedPage() {
       <header>
         <h1 className="text-3xl sm:text-4xl">Owed to me</h1>
         <p className="text-sm text-muted mt-1">
-          Send the Zelle request yourself, then click <b>Requested</b>. That&apos;s it. Incoming Zelle is never counted as income.
+          Copy the person&apos;s code into the Zelle message, send the request, then click <b>Requested</b>. They get a new code once everything is requested. Incoming Zelle is never counted as income.
         </p>
       </header>
       <OwedList open={open.map(ser)} requested={recent.map(ser)} />
