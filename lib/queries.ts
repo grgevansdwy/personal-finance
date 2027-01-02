@@ -1,5 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PayProfile } from "@/lib/pay";
 import type { Category, Person, Split, Txn } from "@/lib/types";
 
 export const TXN_COLUMNS =
@@ -132,4 +133,14 @@ export async function getTxnsByIds(db: SupabaseClient, ids: string[]): Promise<M
     });
   }
   return map;
+}
+
+/** The person's pay details, or null if they haven't added any. Never breaks the page it's on. */
+export async function getPayProfile(db: SupabaseClient): Promise<PayProfile | null> {
+  const { data, error } = await db
+    .from("pay_profiles")
+    .select("paystub_date, gross_cents, taxes, benefits, benefits_start, k401_provider, k401_pct, match_pct, match_up_to_pct, k401_balance_cents, k401_balance_date, growth_pct")
+    .maybeSingle();
+  if (error) console.error("pay profile:", error.message);
+  return (data as PayProfile | null) ?? null;
 }

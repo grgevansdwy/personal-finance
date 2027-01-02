@@ -1,6 +1,10 @@
 // Net worth and credit card payment math. Pure functions, plus loaders that read through RLS.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { daysBetween } from "@/lib/dates";
 import type { MoneyAccount } from "@/lib/money-now";
+import { account401k, snapshots401k, type PayProfile } from "@/lib/pay";
+
+export { daysBetween };
 
 export type AutopayMode = "unknown" | "off" | "minimum" | "statement" | "full" | "fixed";
 export const AUTOPAY_MODES: AutopayMode[] = ["unknown", "off", "minimum", "statement", "full", "fixed"];
@@ -36,10 +40,6 @@ function nextDay(d: string): string {
   const t = new Date(`${d}T00:00:00Z`);
   t.setUTCDate(t.getUTCDate() + 1);
   return t.toISOString().slice(0, 10);
-}
-
-export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 /**
@@ -164,8 +164,8 @@ export async function getCards(db: SupabaseClient): Promise<CardRow[]> {
     }));
 }
 
-/** Balances and up to `days` of history, for accounts on connected banks. */
-export async function getNetWorth(db: SupabaseClient, today: string, days = 180) {
+/** Balances and up to `days` of history, for accounts on connected banks plus the estimated 401(k). */
+export async function getNetWorth(db: SupabaseClient, today: string, pay: PayProfile | null = null, days = 180) {
   const from = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
   const [accts, items] = await Promise.all([
     db.from("accounts").select("id, item_id, name, mask, type, subtype, current_balance_cents, is_hidden"),
@@ -190,6 +190,12 @@ export async function getNetWorth(db: SupabaseClient, today: string, days = 180)
     if (error) throw new Error(error.message);
     snaps.push(...((data ?? []) as Snapshot[]));
     if (!data || data.length < 1000) break;
+  }
+  const k401 = pay && account401k(pay, today);
+  if (pay && k401) {
+    accounts.push({ ...k401, type: "investment", is_hidden: false });
+    // Start where the banks' history starts, so the chart doesn't open with only the 401(k).
+    if (snaps.length) snaps.push(...snapshots401k(pay, snaps[0].snapshot_date, today));
   }
   return { ...netWorthOf(accounts), history: netWorthHistory(accounts, snaps, today), accounts };
 }

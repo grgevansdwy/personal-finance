@@ -103,6 +103,8 @@ export type InvAccount = {
   subtype: string | null;
   institution_name: string;
   current_balance_cents: number | null;
+  /** Worked out by the app, not reported by a bank. */
+  estimated?: boolean;
 };
 export type HoldingRow = {
   account_id: string;

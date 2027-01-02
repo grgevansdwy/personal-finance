@@ -2,6 +2,10 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getPortfolio } from "@/lib/portfolio";
 import { credsForUser } from "@/lib/plaid/credentials";
+import { getPayProfile, getSettings } from "@/lib/queries";
+import { account401k } from "@/lib/pay";
+import { todayInTz } from "@/lib/dates";
+import { K401Card } from "@/components/K401Card";
 import { InvestmentsView } from "@/components/InvestmentsView";
 import { PlaidLinkButton } from "@/components/PlaidLink";
 import type { HoldingRow, InvAccount, SecurityRow } from "@/lib/investments";
@@ -10,15 +14,20 @@ export const metadata = { title: "Investments · Finance" };
 
 export default async function InvestmentsPage() {
   const { supabase, user } = await requireUser();
-  const [{ portfolio, needsConsent, notEnabled, lastUpdated }, holdings, securities, creds] = await Promise.all([
+  const [{ portfolio, needsConsent, notEnabled, lastUpdated }, holdings, securities, creds, settings, pay] = await Promise.all([
     getPortfolio(supabase),
     supabase.from("holdings").select("account_id, plaid_security_id, quantity, price, value_cents, cost_basis_cents"),
     supabase.from("securities").select("plaid_security_id, ticker, name, type, sector"),
     credsForUser(user),
+    getSettings(supabase),
+    getPayProfile(supabase),
   ]);
   const accounts: InvAccount[] = portfolio.accounts.map(({ id, name, mask, subtype, institution_name, current_balance_cents }) => ({
     id, name, mask, subtype, institution_name, current_balance_cents,
   }));
+  const today = todayInTz(settings.timezone);
+  const k401 = pay && account401k(pay, today);
+  if (k401) accounts.push(k401);
   const holdingRows = (holdings.data ?? []).map((h) => ({ ...h, quantity: Number(h.quantity), price: h.price == null ? null : Number(h.price) })) as HoldingRow[];
 
   return (
@@ -62,6 +71,7 @@ export default async function InvestmentsPage() {
       ) : (
         <InvestmentsView accounts={accounts} holdings={holdingRows} securities={(securities.data ?? []) as SecurityRow[]} />
       )}
+      {pay && k401 && <K401Card profile={pay} today={today} />}
     </div>
   );
 }

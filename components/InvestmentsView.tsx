@@ -76,7 +76,7 @@ function AccountTile({ a, active, onClick }: { a: AccountSummary; active: boolea
       <div className="sm:hidden flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="font-medium text-ink truncate">{a.name}{a.mask ? <span className="text-muted font-normal"> ••{a.mask}</span> : null}</p>
-          <p className="text-xs text-muted truncate">{a.kind.label} · {a.institution_name}</p>
+          <p className="text-xs text-muted truncate">{a.kind.label} · {a.institution_name}{a.estimated ? " · Estimated" : ""}</p>
         </div>
         <div className="text-right shrink-0 flex flex-col items-end gap-1">
           <span className="num font-semibold text-ink">{formatCents(a.valueCents, { whole: true })}</span>
@@ -96,7 +96,7 @@ function AccountTile({ a, active, onClick }: { a: AccountSummary; active: boolea
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
         <GainChip cents={a.gainCents} pctValue={gainPct} />
         {a.kind.tax && <span>{a.kind.tax}</span>}
-        <span>· {a.hasHoldings ? `${a.holdingsCount} holding${a.holdingsCount === 1 ? "" : "s"}` : "Total only"}</span>
+        <span>· {a.hasHoldings ? `${a.holdingsCount} holding${a.holdingsCount === 1 ? "" : "s"}` : a.estimated ? "Estimated" : "Total only"}</span>
       </div>
       </div>
     </button>

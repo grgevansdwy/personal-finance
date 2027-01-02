@@ -56,6 +56,12 @@ export function AppHeader({
             </summary>
             <div className="absolute right-0 mt-2 w-56 card p-2 shadow-lg z-40">
               <Link
+                href="/pay"
+                className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-2"
+              >
+                Pay &amp; benefits
+              </Link>
+              <Link
                 href="/cards"
                 className="block rounded-xl px-3 py-2 text-sm hover:bg-surface-2"
               >

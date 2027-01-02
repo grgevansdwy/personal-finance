@@ -5,13 +5,18 @@ import { InvestmentsView } from "@/components/InvestmentsView";
 import { CreditCardsPanel } from "@/components/CreditCardsPanel";
 import { MoneyNowCard } from "@/components/MoneyNowCard";
 import { NetWorthCard } from "@/components/NetWorthCard";
+import { account401k } from "@/lib/pay";
+import { K401Card } from "@/components/K401Card";
+import { PayCard } from "@/components/PayCard";
+import { PayForm } from "@/components/PayForm";
+import { PayView } from "@/components/PayView";
 import { OwedList } from "@/components/OwedList";
 import { WhatsNew } from "@/components/WhatsNew";
-import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleMoney, sampleOwed, sampleRequested, sampleSecurities, sampleToday } from "@/lib/dev/samples";
+import { sampleAccounts, sampleCards, sampleHistory, sampleHoldings, sampleMoney, sampleOwed, samplePay, sampleRequested, sampleSecurities, sampleToday } from "@/lib/dev/samples";
 
 export const metadata = { title: "Preview · Finance", robots: { index: false } };
 
-const SCREENS = ["investments", "cards", "networth", "owed", "intro"] as const;
+const SCREENS = ["investments", "cards", "networth", "owed", "intro", "pay"] as const;
 type Screen = (typeof SCREENS)[number];
 
 function Body({ screen }: { screen: Screen }) {
@@ -26,7 +31,8 @@ function Body({ screen }: { screen: Screen }) {
             </div>
             <button className="btn btn-primary">Link investments</button>
           </header>
-          <InvestmentsView accounts={sampleAccounts} holdings={sampleHoldings} securities={sampleSecurities} />
+          <InvestmentsView accounts={[...sampleAccounts, account401k(samplePay, "2027-01-20")!]} holdings={sampleHoldings} securities={sampleSecurities} />
+          <K401Card profile={samplePay} today="2027-01-20" />
         </div>
       );
     case "cards":
@@ -46,6 +52,15 @@ function Body({ screen }: { screen: Screen }) {
         <div className="space-y-6 max-w-3xl">
           <h1 className="text-3xl sm:text-4xl">Owed to me</h1>
           <OwedList open={sampleOwed} requested={sampleRequested} />
+        </div>
+      );
+    case "pay":
+      return (
+        <div className="space-y-5">
+          <h1 className="text-3xl sm:text-4xl">Pay &amp; benefits</h1>
+          <PayCard profile={samplePay} today="2027-01-20" />
+          <PayView profile={samplePay} today="2027-01-20" />
+          <div className="card p-5"><PayForm profile={samplePay} today="2027-01-20" /></div>
         </div>
       );
     case "networth":

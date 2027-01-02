@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Screenshots the local design preview at phone, iPad and desktop sizes.
-// Usage: npm run dev (in another terminal), then: npm run screens [investments cards networth owed intro]
+// Usage: npm run dev (in another terminal), then: npm run screens [investments cards networth owed intro pay]
 // Output: .screens/<screen>-<device>.jpg (gitignored). Uses your installed Google Chrome, headless.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -14,7 +14,7 @@ const DEVICES = [
   { name: "ipad", width: 820, height: 1180, mobile: true },   // iPad Air portrait
   { name: "desktop", width: 1440, height: 900, mobile: false },
 ];
-const screens = process.argv.slice(2).length ? process.argv.slice(2) : ["investments", "cards", "networth", "owed", "intro"];
+const screens = process.argv.slice(2).length ? process.argv.slice(2) : ["investments", "cards", "networth", "owed", "intro", "pay"];
 const fixedHeight = new Set(["intro"]); // modals: capture the viewport, not the page
 
 const outDir = join(process.cwd(), ".screens");

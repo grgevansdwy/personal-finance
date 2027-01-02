@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth";
-import { getCategories, getItems, getSettings, txnsInRange, countToReview } from "@/lib/queries";
+import { getCategories, getItems, getPayProfile, getSettings, txnsInRange, countToReview } from "@/lib/queries";
 import { summarize, spendingByCategory, topMerchants, monthlyTrend } from "@/lib/reports";
 import { addMonths, isMonth, monthLabel, monthRange, monthsBetween, todayInTz, monthOf, shortDate } from "@/lib/dates";
 import { formatCents } from "@/lib/money";
 import { getSubscriptions } from "@/lib/subscriptions";
 import { getNetWorth } from "@/lib/networth";
 import { MoneyNowCard } from "@/components/MoneyNowCard";
+import { PayCard } from "@/components/PayCard";
 import { NetWorthCard } from "@/components/NetWorthCard";
 import { MonthPicker } from "@/components/MonthPicker";
 import { TrendChart } from "@/components/TrendChart";
@@ -53,7 +54,7 @@ function greeting(tz: string) {
 export default async function Dashboard({ searchParams }: PageProps<"/">) {
   const { supabase } = await requireUser();
   const sp = await searchParams;
-  const settings = await getSettings(supabase);
+  const [settings, pay] = await Promise.all([getSettings(supabase), getPayProfile(supabase)]);
   const today = todayInTz(settings.timezone);
   const minMonth = monthOf(settings.start_date);
   const maxMonth = monthOf(today);
@@ -73,7 +74,7 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
     getItems(supabase),
     countToReview(supabase),
     supabase.from("splits").select("amount_cents").eq("status", "open"),
-    getNetWorth(supabase, today),
+    getNetWorth(supabase, today, pay),
   ]);
   const subsCatId = categories.find((c) => c.plaid_key === "SUBSCRIPTIONS")?.id;
   const { subscriptions: subs, suggestions } = await getSubscriptions(supabase, today, subsCatId);
@@ -151,6 +152,8 @@ export default async function Dashboard({ searchParams }: PageProps<"/">) {
       )}
 
       <MoneyNowCard accounts={worth.accounts} />
+
+      {pay && <PayCard profile={pay} today={today} />}
 
       <section className="grid lg:grid-cols-[3fr_2fr] gap-4">
         <NetWorthCard netWorthCents={worth.netWorthCents} cashCents={worth.cashCents} investmentsCents={worth.investmentsCents} liabilitiesCents={worth.liabilitiesCents} history={worth.history} />

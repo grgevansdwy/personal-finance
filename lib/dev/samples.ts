@@ -2,6 +2,7 @@
 import type { OwedRow } from "@/components/OwedList";
 import type { CardRow } from "@/lib/networth";
 import type { MoneyAccount } from "@/lib/money-now";
+import type { PayProfile } from "@/lib/pay";
 import type { HoldingRow, InvAccount, SecurityRow } from "@/lib/investments";
 
 export const sampleAccounts: InvAccount[] = [
@@ -78,3 +79,20 @@ export const sampleOwed: OwedRow[] = [
   owed("o3", "Christopher Montgomery", "R9WT3H", 2_600, "Groceries"),
 ];
 export const sampleRequested: OwedRow[] = [owed("r1", "Alex", "B5NP8C", 3_100, "Concert", true)];
+
+export const samplePay: PayProfile = {
+  paystub_date: "2027-01-15", gross_cents: 300_000,
+  taxes: [
+    { label: "Federal income tax", detail: "", cents: 29_500 },
+    { label: "Social Security", detail: "", cents: 18_600 },
+    { label: "Medicare", detail: "", cents: 4_350 },
+  ],
+  benefits: [
+    { label: "Medical", detail: "Example Health Gold 1000 PPO · deductible $1,000", cents: 12_000 },
+    { label: "Dental", detail: "Example Dental", cents: 900 },
+    { label: "Vision", detail: "Example Vision", cents: 200 },
+  ],
+  benefits_start: "2027-01-01",
+  k401_provider: "Example Retirement", k401_pct: 5, match_pct: 50, match_up_to_pct: 6,
+  k401_balance_cents: 150_000, k401_balance_date: "2026-12-31", growth_pct: 7,
+};

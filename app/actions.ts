@@ -529,3 +529,39 @@ export async function dismissIntro(): Promise<ActionResult> {
   if (error) return fail(error.message);
   return ok();
 }
+
+// ---------------------------------------------------------------------------
+// pay & benefits
+// ---------------------------------------------------------------------------
+
+const PayLines = z.array(z.object({
+  label: z.string().trim().min(1).max(80),
+  detail: z.string().trim().max(200),
+  cents: z.number().int().min(0).max(1e9),
+})).max(30);
+const pct = (max: number) => z.number().min(0).max(max);
+const PayInput = z.object({
+  paystub_date: z.iso.date(),
+  gross_cents: z.number().int().positive().max(1e10),
+  taxes: PayLines,
+  benefits: PayLines,
+  benefits_start: z.iso.date(),
+  k401_provider: z.string().trim().max(80),
+  k401_pct: pct(100),
+  match_pct: pct(999),
+  match_up_to_pct: pct(100),
+  k401_balance_cents: z.number().int().min(0).max(1e12),
+  k401_balance_date: z.iso.date(),
+  growth_pct: pct(20),
+});
+
+/** Save the person's paystub, benefits and 401(k) details. */
+export async function savePayProfile(input: z.input<typeof PayInput>): Promise<ActionResult> {
+  const parsed = PayInput.safeParse(input);
+  if (!parsed.success) return fail("Check the dates and amounts");
+  const { supabase, user } = await requireUser();
+  const { error } = await supabase.from("pay_profiles").upsert({ user_id: user.id, ...parsed.data });
+  if (error) return fail(error.message);
+  done();
+  return ok();
+}
